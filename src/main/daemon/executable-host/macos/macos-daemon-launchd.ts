@@ -69,24 +69,65 @@ function reasonUnlessNeverRan(
     : reason
 }
 
-/** The launchd label the new service can take beside the running one, or null. */
+/** The launchd label the new service can take beside the running one, or why there is none. */
 async function findFreeTakeoverSlot(
-  options: MacDaemonLaunchOptions
-): Promise<{ suffix: string | undefined } | null> {
+  options: MacDaemonLaunchOptions,
+  patience: jobState.LaunchctlPatience | undefined
+): Promise<{ suffix: string | undefined } | 'unanswered' | null> {
   const primary = options.macLaunchdLabelSuffix
   const picked = await jobState.pickStagedMacDaemonLabelSuffix(
     options.userDataPath,
     PROTOCOL_VERSION,
-    primary
+    primary,
+    patience
   )
-  if (picked) {
-    return { suffix: picked.suffix }
+  patience?.signal?.throwIfAborted()
+  // Without an answer nothing is known to be free or in the way.
+  if (picked && (picked !== 'unanswered' || patience)) {
+    return picked
   }
   const standby = primary ? `${primary}-ho` : 'primary-ho'
   if (await recoverBlockingMacDaemonJob(options, standby)) {
     return { suffix: standby }
   }
   return (await recoverBlockingMacDaemonJob(options, primary)) ? { suffix: primary } : null
+}
+
+/** Finds a finished copy and a free slot for a takeover; only Node's has `patience`, since Bun brings its own copy. */
+async function prepareTakeover(
+  options: MacDaemonLaunchOptions,
+  root: string,
+  patience: jobState.LaunchctlPatience | undefined,
+  deadlineMs: number
+): Promise<
+  | { suffix: string | undefined; readyCopy: macBundle.MacDaemonBundle | null }
+  | MacStableBundleLaunchResult
+> {
+  const readyCopy = patience
+    ? await takeoverCopy.findReadyMacTakeoverCopy(root, patience.signal, options.entryFileName)
+    : null
+  patience?.signal?.throwIfAborted()
+  const giveUp = (reason: MacStableLaunchFallbackReason, message: string) => {
+    if (readyCopy) {
+      macBundle.releaseMacDaemonCopy(readyCopy.directory)
+    } else if (patience) {
+      takeoverCopy.finishMacTakeoverCopyInBackground(root)
+    }
+    return fallBackToFork(reason, new Error(message), deadlineMs)
+  }
+  if (patience && !readyCopy && !takeoverCopy.MAC_TAKEOVER_MAKES_COPY) {
+    if (options.trace) {
+      options.trace.nodeCopy = 'unfinished'
+    }
+    return giveUp('deadline', 'The terminal host copy is not checked yet; trying at the next start')
+  }
+  const slot = await findFreeTakeoverSlot(options, patience)
+  if (slot === 'unanswered') {
+    return giveUp('deadline', 'launchctl did not answer in time')
+  }
+  return slot
+    ? { suffix: slot.suffix, readyCopy }
+    : giveUp('bootstrap-refused', 'No free macOS launchd slot available for staged handover')
 }
 
 /** One launch on one runtime; the fallback result carries its per-call reason. */
@@ -114,37 +155,21 @@ export async function launchMacDaemonJob(
   }
   const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
   const isNodeTakeover = options.stagedMacHandover === true && !isBun
-  if (isNodeTakeover && (await takeoverCopy.postponesMacTakeover(root, signal))) {
-    signal?.throwIfAborted()
-    if (options.trace) {
-      options.trace.nodeCopy = 'unfinished'
-    }
-    const notReady = new Error(
-      'The terminal host copy is not checked yet; trying at the next start'
-    )
-    return fallBackToFork('deadline', notReady, deadlineMs)
+  // Reserve time after preparation for bootstrap and readiness.
+  const prepareByMs = isBun ? bunReadyByMs : nodeReadyToStartByMs
+  const patience = isNodeTakeover ? { untilMs: prepareByMs, signal } : undefined
+  const takeover = options.stagedMacHandover
+    ? await prepareTakeover(options, root, patience, deadlineMs)
+    : { suffix: options.macLaunchdLabelSuffix, readyCopy: null }
+  if ('kind' in takeover) {
+    return takeover
   }
-  let labelSuffix = options.macLaunchdLabelSuffix
-  if (options.stagedMacHandover) {
-    const slot = await findFreeTakeoverSlot(options)
-    if (!slot) {
-      if (isNodeTakeover) {
-        takeoverCopy.finishMacTakeoverCopyInBackground(root)
-      }
-      return fallBackToFork(
-        'bootstrap-refused',
-        new Error('No free macOS launchd slot available for staged handover'),
-        deadlineMs
-      )
-    }
-    labelSuffix = slot.suffix
-  }
+  const { readyCopy } = takeover
+  let labelSuffix = takeover.suffix
   signal?.throwIfAborted()
   let label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
   const domain = `gui/${process.getuid?.()}`
   let service = `${domain}/${label}`
-  // Reserve time after preparation for bootstrap and readiness.
-  const prepareByMs = isBun ? bunReadyByMs : nodeReadyToStartByMs
   const remainingMs = prepareByMs - Date.now()
   const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
   const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal
@@ -156,7 +181,7 @@ export async function launchMacDaemonJob(
   }
   try {
     const makeCopy = isNodeTakeover ? takeoverCopy.makeMacTakeoverCopy : materializeMacDaemonBundle
-    bundle = bunBundle ?? (await makeCopy(root, prepareSignal, options.entryFileName))
+    bundle = bunBundle ?? readyCopy ?? (await makeCopy(root, prepareSignal, options.entryFileName))
     if (nodeTrace) {
       nodeTrace.nodeCopy = bundle.reused ? 'ready' : 'made'
     }
@@ -211,7 +236,7 @@ export async function launchMacDaemonJob(
   const canRecoverSlot = !labelSuffix || labelSuffix.endsWith('-ho')
   const canceled = () => signal?.aborted || options.recovery?.isCanceled() === true
   if (
-    !(await jobState.releaseMacDaemonJob(service, releaseByMs, canceled)) &&
+    !(await jobState.releaseMacDaemonJob(service, releaseByMs, canceled, undefined, patience)) &&
     (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix)))
   ) {
     // Leave unconfirmed descendants intact. A proven-retired primary can coexist with the standby slot.
@@ -246,12 +271,15 @@ export async function launchMacDaemonJob(
     const converted = await runProcess({
       program: '/usr/bin/plutil',
       args: ['-convert', 'xml1', jobPath],
-      timeoutMs: 5_000,
+      // On a busy Mac plutil has taken longer; `prepareSignal` still ends it in time.
+      timeoutMs: isNodeTakeover ? Math.max(5_000, prepareByMs - Date.now()) : 5_000,
       maxOutputBytes: 8192,
       signal: prepareSignal
     })
     if (converted.code !== 0 || converted.timedOut) {
-      throw new Error('Could not write the macOS terminal service job')
+      throw new Error(
+        `Could not write the macOS terminal service job: plutil code=${converted.code} timedOut=${converted.timedOut}`
+      )
     }
   } catch (error) {
     await removeJobFile()

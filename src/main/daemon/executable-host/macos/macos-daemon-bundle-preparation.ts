@@ -1,11 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import * as macBundle from './macos-daemon-bundle'
+import { whenTerminalsRestored } from '../../launch/terminals-restored-signal'
 import {
   materializeMacDaemonBundle,
-  removeAbandonedMacStagingCopies
+  removeAbandonedMacStagingCopies,
+  reuseCheckedMacDaemonCopy
 } from './macos-daemon-bundle-materialization'
-import { findCheckedMacDaemonCopy } from './macos-daemon-checked-copy'
 import { retireUnusedMacDaemonCopy } from './macos-daemon-bundle-retirement'
 import { macDaemonJitCopiesToKeep, recordMacDaemonNodeStandby } from './macos-daemon-jit-copy'
 
@@ -72,11 +73,12 @@ export async function prepareNodeStandbyCopy(
 }
 
 /** The check takes 1 to 3 s on Apple silicon and 9 to 43 s on Intel, where no launch can wait for it. */
-const MAC_TAKEOVER_MAKES_COPY = process.arch === 'arm64'
+export const MAC_TAKEOVER_MAKES_COPY = process.arch === 'arm64'
 /** Only for the look at a finished copy's files, on a disk that hangs. */
 const COPY_LOOKUP_TIMEOUT_MS = 5_000
-/** Where no launch waits, the check stays clear of the app's start. */
-const BACKGROUND_COPY_DELAY_MS = MAC_TAKEOVER_MAKES_COPY ? 0 : 30_000
+/** The check stays clear of the app's start, also when no window ever restores its terminals. */
+const BACKGROUND_COPY_DELAY_MS = 30_000
+const TERMINALS_RESTORED_WAIT_MS = 2 * 60_000
 
 const backgroundCopies = new Map<string, Promise<void>>()
 
@@ -85,22 +87,25 @@ const logCopy = (state: 'ready' | 'not ready', startedAt: number): void =>
     `[daemon] macOS terminal host copy ${state} for a takeover after ${Date.now() - startedAt} ms`
   )
 
-/** On Intel a takeover needs a copy that an earlier start left; without one it is made for the next start. */
-export async function postponesMacTakeover(root: string, signal?: AbortSignal): Promise<boolean> {
-  if (MAC_TAKEOVER_MAKES_COPY) {
-    return false
-  }
+/** The copy that an earlier start left for this takeover, or null. */
+export async function findReadyMacTakeoverCopy(
+  root: string,
+  signal: AbortSignal | undefined,
+  entryFileName?: EntryFileName
+): Promise<macBundle.MacDaemonBundle | null> {
   const startedAt = Date.now()
   const found = await Promise.race([
-    findCheckedMacDaemonCopy(root),
+    reuseCheckedMacDaemonCopy(root, entryFileName),
     delay(COPY_LOOKUP_TIMEOUT_MS, null, { ref: false, signal }).catch(() => null)
   ])
-  if (found !== null) {
-    return false
+  if (found || !MAC_TAKEOVER_MAKES_COPY) {
+    logCopy(found ? 'ready' : 'not ready', startedAt)
   }
-  logCopy('not ready', startedAt)
-  finishMacTakeoverCopyInBackground(root)
-  return true
+  if (!found) {
+    return null
+  }
+  void removeAbandonedMacStagingCopies(root)
+  return found
 }
 
 /** The copy a takeover runs from; one that the launch had no time for is made for the next start. */
@@ -132,6 +137,10 @@ export function finishMacTakeoverCopyInBackground(root: string): void {
 }
 
 async function prepareCopyInBackground(root: string): Promise<void> {
+  await Promise.race([
+    whenTerminalsRestored(),
+    delay(TERMINALS_RESTORED_WAIT_MS, undefined, { ref: false })
+  ])
   await delay(BACKGROUND_COPY_DELAY_MS, undefined, { ref: false })
   const startedAt = Date.now()
   try {

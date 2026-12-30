@@ -5,7 +5,6 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   appBundleForMainExecutable,
   describeMacDaemonCopy,
-  isCopyComplete,
   macDaemonCopyBundlePath,
   MAC_DAEMON_COPY_PREFIX,
   MAC_TERMINAL_HOST_BUNDLE
@@ -17,19 +16,25 @@ const CHECKED_FILE = 'checked-copy'
 export const macDaemonHelperIn = (appBundle: string): string =>
   join(appBundle, 'Contents', 'Helpers', MAC_TERMINAL_HOST_BUNDLE)
 
-/** Each file's inode, size and mtime: any file changed, added or removed since shows, without codesign. */
-export async function describeMacBundleFiles(bundle: string): Promise<string> {
-  const entries = await readdir(bundle, { recursive: true, withFileTypes: true })
+async function describeFiles(bundle: string, paths: string[]): Promise<string> {
   const lines = await Promise.all(
-    entries
-      .filter((entry) => !entry.isDirectory())
-      .map(async (entry) => {
-        const path = join(entry.parentPath, entry.name)
-        const { ino, size, mtimeMs } = await lstat(path)
-        return `${path.slice(bundle.length)} ${ino} ${size} ${mtimeMs}`
-      })
+    paths.map(async (path) => {
+      const { ino, mode, size, mtimeMs } = await lstat(join(bundle, path))
+      return `${path} ${ino} ${mode} ${size} ${mtimeMs}`
+    })
   )
-  return lines.sort().join('\n')
+  return lines.join('\n')
+}
+
+/** Any file changed, added or removed since shows against this, without codesign: a folder's mtime tells the last two. */
+export async function describeMacBundleFiles(bundle: string): Promise<string> {
+  return describeFiles(bundle, ['', ...(await readdir(bundle, { recursive: true })).sort()])
+}
+
+/** Asks for every remembered path at once: each wait in a row costs a turn of a main process busy starting. */
+async function isUnchanged(bundle: string, files: string): Promise<boolean> {
+  const paths = files.split('\n').map((line) => line.replace(/( [\d.]+){4}$/, ''))
+  return (await describeFiles(bundle, paths).catch(() => null)) === files
 }
 
 type CheckedCopyRecord = { version: string; source: string; sourceFiles: string; files: string }
@@ -52,10 +57,21 @@ export async function recordCheckedMacDaemonCopy(
   await writeFile(join(directory, CHECKED_FILE), JSON.stringify(record), { mode: 0o600 })
 }
 
-async function readRecord(directory: string): Promise<Record<string, unknown> | null> {
+async function readRecord(directory: string): Promise<CheckedCopyRecord | null> {
   try {
     const record: unknown = JSON.parse(await readFile(join(directory, CHECKED_FILE), 'utf8'))
-    return isPlainRecord(record) ? record : null
+    return isPlainRecord(record) &&
+      typeof record.version === 'string' &&
+      typeof record.source === 'string' &&
+      typeof record.sourceFiles === 'string' &&
+      typeof record.files === 'string'
+      ? {
+          version: record.version,
+          source: record.source,
+          sourceFiles: record.sourceFiles,
+          files: record.files
+        }
+      : null
   } catch {
     return null
   }
@@ -69,32 +85,39 @@ export async function macDaemonCopyCheckState(
   if (!record) {
     return 'unknown'
   }
-  const files = await describeMacBundleFiles(macDaemonCopyBundlePath(directory)).catch(() => null)
-  return files !== null && record.files === files ? 'unchanged' : 'changed'
+  return (await isUnchanged(macDaemonCopyBundlePath(directory), record.files))
+    ? 'unchanged'
+    : 'changed'
 }
 
 /** The running app's helper copy that passed its signature check, neither changed since; costs only file stats. */
 export async function findCheckedMacDaemonCopy(root: string): Promise<string | null> {
   try {
-    const source = macDaemonHelperIn(await realpath(appBundleForMainExecutable(process.execPath)))
+    const [app, names] = await Promise.all([
+      realpath(appBundleForMainExecutable(process.execPath)),
+      readdir(root)
+    ])
+    const source = macDaemonHelperIn(app)
     const version = getAppEnvironment().getVersion()
-    const names = (await readdir(root)).filter(
-      (name) => name.startsWith(MAC_DAEMON_COPY_PREFIX) && !name.includes('.staging-')
+    const usable = await Promise.all(
+      names
+        .filter((name) => name.startsWith(MAC_DAEMON_COPY_PREFIX) && !name.includes('.staging-'))
+        .map(async (name) => {
+          const directory = join(root, name)
+          const record = await readRecord(directory)
+          if (record?.version !== version || record.source !== source) {
+            return null
+          }
+          const same = await Promise.all([
+            isUnchanged(source, record.sourceFiles),
+            isUnchanged(macDaemonCopyBundlePath(directory), record.files)
+          ])
+          return same.every(Boolean) ? directory : null
+        })
     )
-    for (const directory of names.map((name) => join(root, name))) {
-      const record = await readRecord(directory)
-      if (
-        record?.version === version &&
-        record.source === source &&
-        record.sourceFiles === (await describeMacBundleFiles(source)) &&
-        (await macDaemonCopyCheckState(directory)) === 'unchanged' &&
-        (await isCopyComplete(describeMacDaemonCopy(directory, 'node')))
-      ) {
-        return directory
-      }
-    }
+    return usable.find((directory) => directory !== null) ?? null
   } catch {
     // Nothing to reuse: the caller checks the signature itself.
+    return null
   }
-  return null
 }

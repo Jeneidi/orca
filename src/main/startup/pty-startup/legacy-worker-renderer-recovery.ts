@@ -1,4 +1,5 @@
 import type { TerminalRestoreStep } from '#shared/backend/backend-desktop-core-contract'
+import { noteTerminalsRestored } from '../../daemon/launch/terminals-restored-signal'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 type LegacyWorkerRendererRecoveryOptions = {
@@ -42,6 +43,7 @@ export async function restoreTerminalsForWindow(
     }
   } finally {
     if (step === 'afterReconnect') {
+      noteTerminalsRestored()
       runtime.parts.orchestration.startupWorkerAuthority.finish()
       void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
     }

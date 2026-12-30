@@ -70,6 +70,20 @@ async function isPublishedCopyUsable(
   }
 }
 
+/** A copy checked earlier and unchanged since; without one the signature must be checked. */
+export async function reuseCheckedMacDaemonCopy(
+  root: string,
+  entryFileName: macBundle.DaemonEntryFileName = 'daemon-entry.js'
+): Promise<macBundle.MacDaemonBundle | null> {
+  const checked = await findCheckedMacDaemonCopy(root)
+  if (!checked) {
+    return null
+  }
+  macBundle.claimMacDaemonCopy(checked)
+  const bundle = macBundle.macDaemonCopyBundlePath(checked)
+  return { ...(await describeCopy(checked, bundle, entryFileName)), reused: true }
+}
+
 export async function materializeMacDaemonBundle(
   root: string,
   signal: AbortSignal,
@@ -77,11 +91,9 @@ export async function materializeMacDaemonBundle(
   options: MaterializeOptions = {}
 ): Promise<macBundle.MacDaemonBundle> {
   const { codesignTimeoutMs } = options
-  const checked = await findCheckedMacDaemonCopy(root)
+  const checked = await reuseCheckedMacDaemonCopy(root, entryFileName)
   if (checked) {
-    macBundle.claimMacDaemonCopy(checked)
-    const bundle = macBundle.macDaemonCopyBundlePath(checked)
-    return { ...(await describeCopy(checked, bundle, entryFileName)), reused: true }
+    return checked
   }
   const appBundle = await macBundle.resolveRunningMacAppBundle(
     codesignTimeoutMs === undefined ? undefined : { timeoutMs: codesignTimeoutMs, signal }
