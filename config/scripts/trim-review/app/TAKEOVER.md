@@ -120,8 +120,8 @@ probably because macOS ignores file owners on an attached image. Both need the s
 
 ## The final code (rounds 121 to 146, faults 151 to 160)
 
-Written before any run. TAKE and TAKE2 are 6514d6b3ab7 under two version numbers. It has #94873 in it, gives the copy on arm64 the same time as
-today's code and finishes it in the background if that is not enough. MAINUP (arm64 only) is main 24acfca1868, packaged and signed the same way.
+Written before any run. TAKE and TAKE2 are 8681329ef61 under two version numbers. It is main 6a75e9f3024 (with #94873) plus the fix alone, gives the copy on arm64 the same time as
+today's code and finishes it in the background if that is not enough. MAINUP (arm64 only) is main 6a75e9f3024, packaged and signed the same way.
 OLD is published v1.4.326, "today" is published v1.4.327.
 
 Sessions as above. Light kinds: control, pub (OLD -> v1.4.327), fixup, fixself, on arm64 also mainup. Busy kinds: controlbusy, pubbusy, fixupbusy,
@@ -151,7 +151,7 @@ above. Repaired before the run: update takes the staging copy's sight before the
 is only a test if v1.4.326's own service runs there under launchd with free space, otherwise NOT TESTED.
 
 - quit: rounds 155 to 160 repeat quit and today-quit on arm64. NOT MET if the fix's quit is shown to be slower by the same comparison, MET if it isn't and
-  the median difference is at most 0.5 s, otherwise not decided.
+  the median difference is at most 0.5 s, otherwise not decided. main-quit (MAINUP) runs beside them and is reported, not judged.
 - full: the window list is read before, during and after. A list that is lost for good, or lost with the fix and not with today's code, is a fault of the fix.
 
 Today's packages, round 153, arm64: the same faults, v1.4.326 -> v1.4.327 (update: v1.4.324 -> v1.4.326 -> v1.4.327). They are measured, not judged; a failed
@@ -182,3 +182,8 @@ quit reports whether the takeover came before or during the quit. today-twice is
 
 Read: round 154, arm64 (52708926674), today's packages, measured once. today-twice: every step passed; the second start gave way by itself (exit code 3),
 the takeover came during the first start, and only good copies were left.
+
+The commits first named here, 6514d6b3ab7 and main 24acfca1868, were never built. Between that main and 6a75e9f3024 nothing changed in the takeover, the copy
+or the terminal protocol (75) apart from #94873 and a wait of up to 1 s after a stuck old service was killed, which no case here does. Newer main does change
+what is around them: how terminals are restored at start, and how a terminal's history is saved and read back. v1.4.327 may lack that, so a difference in the times or in earlier content may come
+from main; mainup and main-quit are there to show it. The rules stay.

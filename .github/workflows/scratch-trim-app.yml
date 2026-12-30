@@ -49,7 +49,7 @@ jobs:
           echo "$OUTPUTS" | jq -e '
             (.jobs | fromjson | length > 0 and all(.os and .rounds and .kinds)) and
             ([.pkg, .main, .chatlog, .chatfix, .take] | all(. == "" or test("^[0-9]+$"))) and
-            ((.jobs | fromjson | map(.kinds) | join(" ") | test("(^| )(fix|mainup|kill|quit|twice|seedbad|update|full|changed)")) as $needs | ($needs | not) or .take != "")'
+            ((.jobs | fromjson | map(.kinds) | join(" ") | test("(^| )(fix|main-|mainup|kill|quit|twice|seedbad|update|full|changed)")) as $needs | ($needs | not) or .take != "")'
   up:
     needs: plan
     strategy:

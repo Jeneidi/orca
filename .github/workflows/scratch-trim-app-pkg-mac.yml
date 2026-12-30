@@ -27,7 +27,7 @@ jobs:
                   up: ARM64-a,
                   dir: mac-arm64,
                   version: 1.4.327-adhoc.202612300113,
-                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
+                  ref: 8681329ef61e3a0feb7a29d7064fedfb51d13905
                 },
                 {
                   os: macos-15,
@@ -35,7 +35,7 @@ jobs:
                   up: ARM64-b,
                   dir: mac-arm64,
                   version: 1.4.327-adhoc.202612300114,
-                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
+                  ref: 8681329ef61e3a0feb7a29d7064fedfb51d13905
                 },
                 {
                   os: macos-15,
@@ -43,7 +43,7 @@ jobs:
                   up: ARM64-c,
                   dir: mac-arm64,
                   version: 1.4.327-adhoc.202612300115,
-                  ref: 24acfca1868f23aaa754f7d72bed99fc165aac1e
+                  ref: 6a75e9f3024465d0da4115e762e6b85c2df7658b
                 },
                 {
                   os: macos-15-intel,
@@ -51,7 +51,7 @@ jobs:
                   up: X64-a,
                   dir: mac,
                   version: 1.4.327-adhoc.202612300113,
-                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
+                  ref: 8681329ef61e3a0feb7a29d7064fedfb51d13905
                 },
                 {
                   os: macos-15-intel,
@@ -59,7 +59,7 @@ jobs:
                   up: X64-b,
                   dir: mac,
                   version: 1.4.327-adhoc.202612300114,
-                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
+                  ref: 8681329ef61e3a0feb7a29d7064fedfb51d13905
                 }
               ]
           }

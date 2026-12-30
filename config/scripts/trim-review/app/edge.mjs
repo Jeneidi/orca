@@ -32,13 +32,16 @@ const took = (log) => /Live handover completed/.test(log)
 
 /** `today-<fault>` runs the same steps from one published version to the next. */
 async function session(name) {
-  const isToday = name.startsWith('today-'),
-    kind = name.replace('today-', '').replace(/^quit-cut.*/, 'quit')
-  const [OLD, TAKE, TAKE2] = isToday
-    ? kind === 'update'
-      ? [process.env.PREV, process.env.OLD, process.env.LATEST]
-      : [process.env.OLD, process.env.LATEST]
-    : [process.env.OLD, process.env.TAKE, process.env.TAKE2]
+  // `main-<fault>`: the main under the fix, which copies as today's code does.
+  const isToday = /^(today|main)-/.test(name),
+    kind = name.replace(/^(today|main)-/, '').replace(/^quit-cut.*/, 'quit')
+  const [OLD, TAKE, TAKE2] = name.startsWith('main-')
+    ? [process.env.OLD, process.env.MAINUP]
+    : isToday
+      ? kind === 'update'
+        ? [process.env.PREV, process.env.OLD, process.env.LATEST]
+        : [process.env.OLD, process.env.LATEST]
+      : [process.env.OLD, process.env.TAKE, process.env.TAKE2]
   // Today's code makes no copy in the background, so its refusal is the outcome.
   const FAILED = isToday ? REFUSED : FIX_FAILED
   const id = `${round}-e-${name}`,
