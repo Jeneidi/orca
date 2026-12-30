@@ -1,17 +1,17 @@
 {
-  "script": "takeover",
+  "script": "edge",
   "pkgRun": "",
   "mainRun": "",
   "chatRun": "",
   "fixRun": "",
   "takeRun": "52649496087",
-  "note": "rounds 101 to 103 on Intel, first start: no session ran, its download failed",
+  "note": "faults 111 and 112, arm64",
   "jobs": [
     {
-      "os": "macos-15-intel",
-      "script": "takeover",
-      "rounds": "101 102 103",
-      "kinds": "control pub fixup fixself controlbusy pubbusy fixupbusy fixselfbusy"
+      "os": "macos-15",
+      "script": "edge",
+      "rounds": "111 112",
+      "kinds": "kill quit twice seedbad update full"
     }
   ]
 }

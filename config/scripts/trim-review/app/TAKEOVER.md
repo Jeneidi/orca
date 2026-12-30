@@ -99,3 +99,12 @@ A fault in the script may be repaired and the session run again, named here.
 
 Rounds 101 to 103 on Intel were started twice: in run 52665299477 the Intel job ended while it downloaded its packages, before any session. Nothing
 of the rule changed; downloads are now tried three times.
+
+Read: rounds 101 to 103, arm64 (52665299477), judged once from the recorded values, all 24 records there: NOT PASSED, and "not longer than today" NOT MET.
+No shell, line or earlier content was lost, and no service was left over. Light: the takeover came at the second open in all 6 fix sessions; today's
+code (pub) took over at the first open in 3 of 3. The first open waited its 5 s for nothing. Busy: no takeover in 6 of 6 (none today either), the copy
+never got ready within 4 minutes, and the wait was 5.0 to 11.0 s where at most 5.1 were allowed. One cause is a fault of the fix: `codesign --verify`
+does not get the background's longer limit, stops after the process default and is then reported as a bad signature.
+
+Fault rounds 111 and 112 are run on arm64 with the same packages (4159ded8540), as planned, though the fix will change: they test how copies are handled
+when something breaks. The final code needs them again. `changed` is not run on arm64, as written above.
