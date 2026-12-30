@@ -1,12 +1,12 @@
 {
   "script": "edge",
-  "note": "today's packages through the faults, arm64, second start: the first ended while downloading, before any session",
+  "note": "round 154: today's two starts again, with the repaired script",
   "jobs": [
     {
       "os": "macos-15",
       "script": "edge",
-      "rounds": "153",
-      "kinds": "today-full today-kill today-quit today-twice today-seedbad today-update"
+      "rounds": "154",
+      "kinds": "today-twice"
     }
   ]
 }
