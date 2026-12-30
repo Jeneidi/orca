@@ -28,3 +28,7 @@ at 3.3 %, 94.5 % at 7 %, 98 % at 9 %. Weak spot: 86 % if half of the runs were o
 passed 2 %, 3 points more often (3.3 to 6.3 %) 2.5 %, and one with peaks 12 KB bigger 0 %. The local runs are used for this only.
 
 One run, judged once by judge.mjs. If it fails, the PR does not merge as it is.
+
+Read: run 52666292000, judged once from the recorded values: PASS. 6 of 6 runners complete, 1,920 runs of each version. Over: main 52 (2.71 %), fix 57
+(2.97 %), difference 0.26 points, 95 % interval -0.80 to 1.33, limit 3. Largest 255 and 255 KB. Mean of the peaks 253.8 and 254.0 KB (upper bound
+0.77), 95th percentile 255 and 255 (upper bound 0), limits 8. No bad run; the other 12 checks passed.
