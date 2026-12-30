@@ -40,7 +40,7 @@ const start = (cmd, args, opt = {}) => {
   return c
 }
 
-const preset = !['rows','names'].includes(suite) ? 'b-default' : 'a2-unsaved'
+const preset = !['rows','names','actions'].includes(suite) ? 'b-default' : 'a2-unsaved'
 node('prepare-run.mjs', [RUN, String(MOCK), '-', '-', '/nonexistent', '--preset', preset], {
   APP_HOME: HOME
 })
@@ -288,10 +288,20 @@ const drive = (f, ...cases) => {
     env: { ...process.env, APP_HOME: HOME }
   })
   if (r.status !== 0) rc = 1
+  const procs=execFileSync('/bin/ps',['-axo','pid=,command='],{encoding:'utf8'}).split('\n').filter(l=>l.includes('orca-terminal-host'))
+  for(const l of procs){
+    const id=l.trim().split(/\s+/)[0]
+    const ls=spawnSync('/usr/sbin/lsof',['-nP','-a','-p',id,'-d','txt','-Fn'],{encoding:'utf8'})
+    const file=ls.stdout.split('\n').find(x=>x.startsWith('n')&&x.endsWith('/orca-terminal-host'))?.slice(1)
+    if(file)log('live packaged host '+id+' '+process.env.TERM_HOST_SHA.split(',').includes(createHash('sha256').update(fs.readFileSync(file)).digest('hex')))
+  }
 }
 try {
   await up()
-  if(suite==='upgrade'){drive('upgrade','before');await down();await up();drive('upgrade','after')} else if(suite==='rows'){drive('rows','rows','again')} else if (suite === 'limits' && process.env.SHORT) {
+  if(suite==='stop'){drive('more','stop','close');await down();await up();drive('more','reopen')}
+  else if(suite==='actions'){drive('more','phone','actions','german')}
+  else if(['claude','codex'].includes(suite)){drive('more',suite)}
+  else if(suite==='upgrade'){drive('upgrade','before');await down();await up();drive('upgrade','after')} else if(suite==='rows'){drive('rows','rows','again')} else if (suite === 'limits' && process.env.SHORT) {
     drive('limits', 'start', 'on', 'facts')
   } else if (suite === 'limits') {
     drive('limits', 'start', 'on', 'claudeOff', 'card', 'chatSettings')
