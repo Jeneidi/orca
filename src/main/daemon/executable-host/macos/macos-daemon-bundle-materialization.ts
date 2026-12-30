@@ -17,8 +17,8 @@ import {
 type MaterializeOptions = {
   /** Also check a copy that an older Orca made and left no record for. */
   requireRecord?: boolean
-  /** Limit of each short codesign query, for work nobody waits on. */
-  queryTimeoutMs?: number
+  /** Limit of each codesign run, for work nobody waits on. */
+  codesignTimeoutMs?: number
 }
 
 async function describeCopy(
@@ -41,7 +41,7 @@ async function isPublishedCopyUsable(
   appBundle: string,
   sourceFiles: string,
   signal: AbortSignal,
-  { requireRecord, queryTimeoutMs }: MaterializeOptions
+  { requireRecord, codesignTimeoutMs }: MaterializeOptions
 ): Promise<boolean> {
   const state = await macDaemonCopyCheckState(copy.directory)
   if (state === 'unknown' && !requireRecord) {
@@ -50,7 +50,9 @@ async function isPublishedCopyUsable(
   const bundle = macBundle.macDaemonCopyBundlePath(copy.directory)
   try {
     if (state !== 'unchanged') {
-      await macBundle.verifyMacDaemonCopy(bundle, appBundle, signal, { timeoutMs: queryTimeoutMs })
+      await macBundle.verifyMacDaemonCopy(bundle, appBundle, signal, {
+        timeoutMs: codesignTimeoutMs
+      })
     }
     await recordCheckedMacDaemonCopy(copy.directory, macDaemonHelperIn(appBundle), sourceFiles)
     return true
@@ -74,17 +76,17 @@ export async function materializeMacDaemonBundle(
   entryFileName: macBundle.DaemonEntryFileName = 'daemon-entry.js',
   options: MaterializeOptions = {}
 ): Promise<macBundle.MacDaemonBundle> {
-  const { queryTimeoutMs } = options
+  const { codesignTimeoutMs } = options
   const checked = await findCheckedMacDaemonCopy(root)
   if (checked) {
     macBundle.claimMacDaemonCopy(checked)
     const bundle = macBundle.macDaemonCopyBundlePath(checked)
     return { ...(await describeCopy(checked, bundle, entryFileName)), reused: true }
   }
-  const appBundle = await macBundle.resolveRunningMacAppBundle(queryTimeoutMs)
+  const appBundle = await macBundle.resolveRunningMacAppBundle(codesignTimeoutMs)
   const source = macDaemonHelperIn(appBundle)
   const sourceFiles = await describeMacBundleFiles(source)
-  const cdHash = await macBundle.readMacBundleCdHash(source, signal, queryTimeoutMs)
+  const cdHash = await macBundle.readMacBundleCdHash(source, signal, codesignTimeoutMs)
   const name = `${macBundle.MAC_DAEMON_COPY_PREFIX}${cdHash}`
   const copy = await describeCopy(join(root, name), source, entryFileName)
   macBundle.claimMacDaemonCopy(copy.directory)
@@ -103,7 +105,7 @@ export async function materializeMacDaemonBundle(
     await mkdir(dirname(stagedBundle))
     await cloneMacTree(source, stagedBundle, signal)
     await macBundle.verifyMacDaemonCopy(stagedBundle, appBundle, signal, {
-      timeoutMs: queryTimeoutMs
+      timeoutMs: codesignTimeoutMs
     })
     // An update can replace the app meanwhile: its helper is validly signed too, but isn't this CDHash.
     if ((await describeMacBundleFiles(source)) !== sourceFiles) {

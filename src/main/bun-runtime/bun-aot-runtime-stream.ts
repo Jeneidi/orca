@@ -16,6 +16,7 @@ export type BunAotDownloadErrorCode =
   | 'too_large'
   | 'unpack_failed'
   | 'signature_invalid'
+  | 'signature_check_unfinished'
   | 'self_check_failed'
 
 export class BunAotDownloadError extends Error {

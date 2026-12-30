@@ -11,6 +11,7 @@ import { macDaemonJitCopiesToKeep, recordMacDaemonNodeStandby } from './macos-da
 
 /** Past a usual Bun start, which then needs no Node copy. */
 const NODE_STANDBY_DELAY_MS = 2_500
+const BACKGROUND_COPY_TIMEOUT_MS = 5 * 60_000
 
 type EntryFileName = Parameters<typeof materializeMacDaemonBundle>[2]
 
@@ -61,57 +62,61 @@ export async function prepareNodeStandbyCopy(
   version: string,
   signal: AbortSignal
 ): Promise<void> {
-  const { directory } = await materializeMacDaemonBundle(root, signal)
+  const { directory } = await materializeMacDaemonBundle(
+    root,
+    AbortSignal.any([signal, AbortSignal.timeout(BACKGROUND_COPY_TIMEOUT_MS)]),
+    undefined,
+    { codesignTimeoutMs: BACKGROUND_COPY_TIMEOUT_MS }
+  )
   await recordMacDaemonNodeStandby(directory, version)
 }
 
-/** The check takes about 1 s on Apple silicon and 9 to 43 s on Intel, where waiting for it is no use. */
-const WAITS_FOR_COPY = process.arch === 'arm64'
-/** A hard limit: a disk or codesign that hangs holds no terminal longer. */
-const TAKEOVER_COPY_WAIT_MS = 5_000
-/** Where nothing waits, the check stays clear of the app's start. */
-const BACKGROUND_COPY_DELAY_MS = WAITS_FOR_COPY ? 0 : 30_000
-const BACKGROUND_COPY_TIMEOUT_MS = 5 * 60_000
-const BACKGROUND_QUERY_TIMEOUT_MS = 60_000
+/** The check takes 1 to 3 s on Apple silicon and 9 to 43 s on Intel, where no launch can wait for it. */
+export const MAC_TAKEOVER_MAKES_COPY = process.arch === 'arm64'
+/** Only for the look at a finished copy's files, on a disk that hangs. */
+const COPY_LOOKUP_TIMEOUT_MS = 5_000
+/** Where no launch waits, the check stays clear of the app's start. */
+const BACKGROUND_COPY_DELAY_MS = MAC_TAKEOVER_MAKES_COPY ? 0 : 30_000
 
-const backgroundCopies = new Map<string, Promise<boolean>>()
+const backgroundCopies = new Map<string, Promise<void>>()
 
-/** Whether a takeover can start now; if not, the copy goes on being made for the next start. */
-export async function isMacTakeoverCopyReady(root: string, signal?: AbortSignal): Promise<boolean> {
-  const startedAt = Date.now()
-  const ready = await Promise.race([
-    findOrPrepareCopy(root),
-    delay(TAKEOVER_COPY_WAIT_MS, false, { ref: false, signal }).catch(() => false)
+/** Whether an earlier start left a checked copy to take over with. */
+export async function hasCheckedMacTakeoverCopy(
+  root: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const found = await Promise.race([
+    findCheckedMacDaemonCopy(root),
+    delay(COPY_LOOKUP_TIMEOUT_MS, null, { ref: false, signal }).catch(() => null)
   ])
-  console.warn(
-    `[daemon] macOS terminal host copy ${ready ? 'ready' : 'not ready'} for a takeover after ${Date.now() - startedAt} ms`
-  )
-  return ready
+  return found !== null
 }
 
-async function findOrPrepareCopy(root: string): Promise<boolean> {
-  if (await findCheckedMacDaemonCopy(root)) {
-    return true
+/** Once per app run, and never on a launch's time, so a slow check still finishes for the next start. */
+export function finishMacTakeoverCopyInBackground(root: string): void {
+  if (!backgroundCopies.has(root)) {
+    backgroundCopies.set(root, prepareCopyInBackground(root))
   }
-  // Once per app run, and never on a launch's time, so a slow check still finishes.
-  const prepared = backgroundCopies.get(root) ?? prepareCopyInBackground(root)
-  backgroundCopies.set(root, prepared)
-  return WAITS_FOR_COPY ? prepared : false
 }
 
-async function prepareCopyInBackground(root: string): Promise<boolean> {
+async function prepareCopyInBackground(root: string): Promise<void> {
+  await delay(BACKGROUND_COPY_DELAY_MS, undefined, { ref: false })
+  const startedAt = Date.now()
   try {
-    await delay(BACKGROUND_COPY_DELAY_MS, undefined, { ref: false })
     await removeAbandonedMacStagingCopies(root)
-    const signal = AbortSignal.timeout(BACKGROUND_COPY_TIMEOUT_MS)
-    await materializeMacDaemonBundle(root, signal, undefined, {
-      requireRecord: true,
-      queryTimeoutMs: BACKGROUND_QUERY_TIMEOUT_MS
-    })
-    console.warn('[daemon] macOS terminal host copy is checked and ready for a takeover')
-    return true
+    await materializeMacDaemonBundle(
+      root,
+      AbortSignal.timeout(BACKGROUND_COPY_TIMEOUT_MS),
+      undefined,
+      { requireRecord: true, codesignTimeoutMs: BACKGROUND_COPY_TIMEOUT_MS }
+    )
+    console.warn(
+      `[daemon] macOS terminal host copy is checked and ready for a takeover, made in ${Date.now() - startedAt} ms`
+    )
   } catch (error) {
-    console.warn('[daemon] Could not prepare the macOS terminal host copy for a takeover', error)
-    return false
+    console.warn(
+      `[daemon] Could not prepare the macOS terminal host copy for a takeover in ${Date.now() - startedAt} ms`,
+      error
+    )
   }
 }

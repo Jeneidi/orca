@@ -23,7 +23,7 @@ import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
 import { materializeMacDaemonBundle } from './macos-daemon-bundle-materialization'
-import { isMacTakeoverCopyReady } from './macos-daemon-bundle-preparation'
+import * as takeoverCopy from './macos-daemon-bundle-preparation'
 import * as bundleRetire from './macos-daemon-bundle-retirement'
 import * as jobState from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
@@ -57,6 +57,11 @@ export function nodePrepareByMs(deadlineMs: number): number {
 /** A staged handover keeps its old host and chats run without a relay, so neither needs a longer wait. */
 const isOnlyTerminalHost = (options: MacDaemonLaunchOptions): boolean =>
   !options.stagedMacHandover && options.entryFileName !== 'daemon-relay-entry.js'
+
+const logTakeoverCopy = (state: 'ready' | 'not ready', startedAt: number): void =>
+  console.warn(
+    `[daemon] macOS terminal host copy ${state} for a takeover after ${Date.now() - startedAt} ms`
+  )
 
 /** A job that never ran after a slow `launchctl` says nothing about its runtime. */
 function reasonUnlessNeverRan(
@@ -93,8 +98,13 @@ export async function launchMacDaemonJob(
     return { kind: 'fallback', reason }
   }
   const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
-  // The running service goes on until a start finds the copy ready, so terminals wait 5 s for its check at most.
-  if (options.stagedMacHandover && !isBun && !(await isMacTakeoverCopyReady(root, signal))) {
+  const isNodeTakeover = options.stagedMacHandover === true && !isBun
+  if (
+    isNodeTakeover &&
+    !takeoverCopy.MAC_TAKEOVER_MAKES_COPY &&
+    !(await takeoverCopy.hasCheckedMacTakeoverCopy(root, signal))
+  ) {
+    takeoverCopy.finishMacTakeoverCopyInBackground(root)
     signal?.throwIfAborted()
     if (options.trace) {
       options.trace.nodeCopy = 'unfinished'
@@ -121,6 +131,9 @@ export async function launchMacDaemonJob(
       } else if (await recoverBlockingMacDaemonJob(options, primarySuffix)) {
         labelSuffix = primarySuffix
       } else {
+        if (isNodeTakeover) {
+          takeoverCopy.finishMacTakeoverCopyInBackground(root)
+        }
         return fallBackToFork(
           'bootstrap-refused',
           new Error('No free macOS launchd slot available for staged handover'),
@@ -139,6 +152,7 @@ export async function launchMacDaemonJob(
   const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
   const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal
   const prepareFailure = () => (timeoutSignal.aborted ? 'deadline' : 'prepare-failed')
+  const prepareStartedAt = Date.now()
   let bundle: macBundle.MacDaemonBundle
   const nodeTrace = isBun ? undefined : options.trace
   if (nodeTrace) {
@@ -146,13 +160,23 @@ export async function launchMacDaemonJob(
   }
   try {
     bundle =
-      bunBundle ?? (await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName))
+      bunBundle ??
+      (await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName, {
+        requireRecord: isNodeTakeover
+      }))
     if (nodeTrace) {
       nodeTrace.nodeCopy = bundle.reused ? 'ready' : 'made'
     }
   } catch (error) {
+    if (isNodeTakeover) {
+      logTakeoverCopy('not ready', prepareStartedAt)
+      takeoverCopy.finishMacTakeoverCopyInBackground(root)
+    }
     signal?.throwIfAborted()
     return fallBack(prepareFailure(), error)
+  }
+  if (isNodeTakeover) {
+    logTakeoverCopy('ready', prepareStartedAt)
   }
   signal?.throwIfAborted()
   if (!options.stagedMacHandover) {

@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { access, realpath, rename, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { DEFAULT_PROCESS_TIMEOUT_MS, type ProcessResult } from '@orca/process-host/process-spec'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
@@ -125,6 +126,33 @@ export function appBundleForMainExecutable(executable: string): string {
   return bundle
 }
 
+/** No verdict on the signature: codesign ran out of time or was stopped. */
+export class MacCodesignUnfinishedError extends Error {}
+
+async function runCodesign(
+  args: string[],
+  signal: AbortSignal,
+  timeoutMs: number,
+  maxOutputBytes: number
+): Promise<ProcessResult> {
+  const startedAt = Date.now()
+  const result = await runProcess({
+    program: '/usr/bin/codesign',
+    args,
+    timeoutMs,
+    maxOutputBytes,
+    signal
+  })
+  signal.throwIfAborted()
+  if (result.timedOut || result.code === null) {
+    const how = result.timedOut ? `timed out (limit ${timeoutMs} ms)` : 'was stopped'
+    throw new MacCodesignUnfinishedError(
+      `codesign ${args[0]} ${how} after ${Date.now() - startedAt} ms`
+    )
+  }
+  return result
+}
+
 // codesign display fields normally arrive on stderr.
 async function readCodesignField(
   args: string[],
@@ -132,17 +160,11 @@ async function readCodesignField(
   signal: AbortSignal,
   timeoutMs = 5_000
 ): Promise<string> {
-  const result = await runProcess({
-    program: '/usr/bin/codesign',
-    args,
-    timeoutMs,
-    maxOutputBytes: 64 * 1024,
-    signal
-  })
+  const result = await runCodesign(args, signal, timeoutMs, 64 * 1024)
   const line = `${result.stderr}\n${result.stdout}`
     .split(/\r?\n/)
     .find((candidate) => candidate.startsWith(prefix))
-  if (result.code !== 0 || result.timedOut || result.outputTruncated || !line) {
+  if (result.code !== 0 || result.outputTruncated || !line) {
     throw new Error(`Could not read ${prefix.trim()} from codesign`)
   }
   return line.slice(prefix.length)
@@ -189,9 +211,8 @@ export async function verifyMacDaemonCopy(
     notarized && requirement.includes('anchor apple generic')
       ? `(${requirement}) and notarized`
       : requirement
-  const verified = await runProcess({
-    program: '/usr/bin/codesign',
-    args: [
+  const verified = await runCodesign(
+    [
       '--verify',
       // Without it codesign accepts altered code in a download's nested programs.
       ...(notarized ? ['--deep'] : []),
@@ -200,13 +221,13 @@ export async function verifyMacDaemonCopy(
       `=${demanded}`,
       bundle
     ],
-    maxOutputBytes: 8192,
-    signal
-  })
-  signal.throwIfAborted()
-  if (verified.code !== 0 || verified.timedOut) {
+    signal,
+    timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS,
+    8192
+  )
+  if (verified.code !== 0) {
     throw new MacDaemonSignatureError(
-      "The macOS terminal host copy does not satisfy the app's signature"
+      `The macOS terminal host copy does not satisfy the app's signature (codesign exit ${verified.code})`
     )
   }
 }

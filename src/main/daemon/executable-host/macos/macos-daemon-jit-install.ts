@@ -15,6 +15,7 @@ import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private
 import {
   describeMacDaemonCopy,
   MAC_DAEMON_COPY_PREFIX,
+  MacCodesignUnfinishedError,
   MacDaemonSignatureError,
   macDaemonCopyBundlePath,
   publishMacDaemonCopy,
@@ -90,8 +91,12 @@ export async function installMacDaemonJitCopy(
         })
         await rm(tarPath, { force: true })
         await verifyMacDaemonCopy(bundle, await resolveRunningMacAppBundle(), signal, {
-          notarized: true
+          notarized: true,
+          timeoutMs: PREPARE_TIMEOUT_MS
         }).catch((error: unknown) => {
+          if (error instanceof MacCodesignUnfinishedError) {
+            throw new BunAotDownloadError('signature_check_unfinished', error.message)
+          }
           throw error instanceof MacDaemonSignatureError
             ? new BunAotDownloadError('signature_invalid', error.message)
             : error
