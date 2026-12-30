@@ -40,7 +40,7 @@ const start = (cmd, args, opt = {}) => {
   return c
 }
 
-const preset = suite === 'limits' ? 'b-default' : 'a2-unsaved'
+const preset = !['rows','names'].includes(suite) ? 'b-default' : 'a2-unsaved'
 node('prepare-run.mjs', [RUN, String(MOCK), '-', '-', '/nonexistent', '--preset', preset], {
   APP_HOME: HOME
 })
@@ -126,6 +126,7 @@ start(process.execPath, [
 start(process.execPath, [path.join(S, 'sink.mjs'), String(SINK), String(MOCK), RUN])
 await sleep(1000)
 
+fs.writeFileSync(path.join(bin,'agy'),'#!/bin/sh\necho 1.6.6\n',{mode:0o755})
 const keep = win
   ? [
       'SystemRoot',
@@ -238,7 +239,7 @@ let n = 0
 const up = async () => {
   n += 1
   if (n > 1) PORT += 10
-  const [c, a] = closed(electron, [
+  const [c, a] = closed(suite==='upgrade'&&n===1 ? electron.replace('/pkg/', '/old/') : electron, [
     '--no-sandbox',
     '--disable-gpu',
     `--user-data-dir=${path.join(RUN, 'userData')}`,
@@ -290,7 +291,7 @@ const drive = (f, ...cases) => {
 }
 try {
   await up()
-  if (suite === 'limits' && process.env.SHORT) {
+  if(suite==='upgrade'){drive('upgrade','before');await down();await up();drive('upgrade','after')} else if(suite==='rows'){drive('rows','rows','again')} else if (suite === 'limits' && process.env.SHORT) {
     drive('limits', 'start', 'on', 'facts')
   } else if (suite === 'limits') {
     drive('limits', 'start', 'on', 'claudeOff', 'card', 'chatSettings')
