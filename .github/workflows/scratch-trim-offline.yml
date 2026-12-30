@@ -12,7 +12,7 @@ jobs:
     steps:
       - env: { GH_TOKEN: '${{ github.token }}', V: 1.4.326, R: stablyai/orca }
         run: |
-          set -uo pipefail
+          set +e; set -uo pipefail
           cd "$RUNNER_TEMP"; mkdir app arm64 x64
           for i in 1 2 3; do gh release download v$V -R $R -p "Orca-$V-arm64-mac.zip" -p 'orca-daemon-runtime-darwin-*.zst' --clobber && break; sleep 10; done
           ditto -x -k Orca-$V-arm64-mac.zip app

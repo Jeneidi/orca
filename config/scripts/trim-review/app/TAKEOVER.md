@@ -159,3 +159,8 @@ step there says that today's code fails that case.
 
 Round 153 was started twice: 52695813084 ended while it fetched its packages, before any session. The package run 52695812895 was cancelled before a package
 was finished, because #94873 merges first; the commits under test will be named again.
+
+Read: round 153, arm64 (52696563171), today's packages, measured once. full: every step passed; v1.4.326's service runs from the small disk under launchd, so the
+repair works, and the window list was saved. kill: took over, but the killed app's staging copy stayed. seedbad: the changed copy was used, a service ran from it.
+quit: 11.8 s, taken over. update: hit, old service kept, taken over at the next open, only good copies left. twice: NOT TESTED, the first start did not come up
+beside the second.
