@@ -108,3 +108,12 @@ does not get the background's longer limit, stops after the process default and 
 
 Fault rounds 111 and 112 are run on arm64 with the same packages (4159ded8540), as planned, though the fix will change: they test how copies are handled
 when something breaks. The final code needs them again. `changed` is not run on arm64, as written above.
+
+The Intel sessions 52669537930 were cancelled at 06:02Z on 30 December and are not judged: the packages have the signature check fault named above, so
+the run could only have confirmed it.
+
+Read: fault rounds 111 and 112, arm64 (52691132808), packages 4159ded8540, judged once by the rule above. kill, quit, twice and seedbad: PASS, 2 of 2 each.
+update: NOT TESTED, 2 of 2. The app was replaced and the copy failed cleanly on it, but the script looks for the staging copy only after the
+replacement, when it is already gone. full: NOT PASSED, 2 of 2. The full disk itself did no harm (nothing half-made left, service and shell kept), but the
+last check found no copy at all: launchd refused every service on the small disk, OLD's too, so none can run from there. That is a limit of the script,
+probably because macOS ignores file owners on an attached image. Both need the script repaired before the final code is tested.
