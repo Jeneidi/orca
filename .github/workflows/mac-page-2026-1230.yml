@@ -1,0 +1,60 @@
+name: Packaged desktop verification
+on:
+  push:
+    branches: [mac-page-2026-1230]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [limits,names]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: app-check
+      - name: Verify
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          v=1.4.329-hourly.202612302026
+          sha=9402af6e0e0c91bba09877e40edf688eb680ecd1d837e1eec072044505125f58
+          repo=orca-hourly
+          curl -fsSL --retry 2 "https://github.com/stablyai/$repo/releases/download/v$v/Orca-$v-arm64-mac.zip" -o app.zip
+          echo "$sha  app.zip" | shasum -a 256 -c -
+          ditto -x -k app.zip pkg
+          codesign --verify --deep --strict pkg/Orca.app
+          plutil -extract CFBundleShortVersionString raw pkg/Orca.app/Contents/Info.plist | tee evidence/version
+          test "$(cat evidence/version)" = "$v"
+          TERM_HOST_HELPER="$PWD/pkg/Orca.app/Contents/Helpers/Orca Agents.app/Contents/MacOS/orca-terminal-host"
+          TERM_HOST_RES="$PWD/pkg/Orca.app/Contents/Resources/bin/orca-terminal-host"
+          test -x "$TERM_HOST_HELPER"
+          test -x "$TERM_HOST_RES"
+          shasum -a 256 app.zip "$TERM_HOST_HELPER" "$TERM_HOST_RES" | tee evidence/checksums.txt
+          SHA_H="$(shasum -a 256 "$TERM_HOST_HELPER" | awk '{print $1}')"
+          SHA_R="$(shasum -a 256 "$TERM_HOST_RES" | awk '{print $1}')"
+          echo "TERM_HOST_BIN=$TERM_HOST_HELPER" >> "$GITHUB_ENV"
+          echo "TERM_HOST_SHA=$SHA_H,$SHA_R" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/agents" --no-fund --no-audit @anthropic-ai/claude-code@2.1.354 @openai/codex@0.177.3 playwright-core@1.66.1
+          ln -s "$RUNNER_TEMP/agents/node_modules" node_modules
+          swiftc app-check/prompts.swift -o "$RUNNER_TEMP/prompts"
+          echo /opt/homebrew/opt/openssl@3/bin >> "$GITHUB_PATH"
+      - name: Check
+        run: |
+          export OUT="$PWD/evidence" APP_COMMIT=b2dbc1b ORCA_BACKGROUND_LAUNCH=1
+          node app-check/cross.mjs ${{ matrix.group }} 2>&1 | tee evidence/check.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.group }}
+          path: |
+            evidence/check.log
+            evidence/version
+            evidence/checksums.txt
+            evidence/*/result.txt
+            evidence/*/app*.log
+          retention-days: 1
