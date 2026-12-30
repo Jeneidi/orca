@@ -59,7 +59,9 @@ export function MobileHomeTabBar(props: {
   const labels = useHomeTabLabels()
   const inMore = props.order.slice(HOME_BAR_SLOTS)
   const tabs: HomeBarItemId[] = ['feed', ...props.order.slice(0, HOME_BAR_SLOTS)]
-  const badgeInMore = (id: HomeDestinationId) => (inMore.includes(id) ? (props.badges[id] ?? 0) : 0)
+  const countsInMore = inMore.map((id) => props.badges[id] ?? 0).filter((count) => count > 0)
+  // Threads and Bots both count a bot's chat; Activity counts every ask once, so it stands in for a sum.
+  const askedInMore = countsInMore.length > 1 ? (props.badges.activity ?? 0) : 0
   return (
     <View
       // Why lg: some Android tablets report a gesture inset smaller than the visible pill (#41969).
@@ -88,8 +90,7 @@ export function MobileHomeTabBar(props: {
         selected={props.moreOpen || inMore.some((id) => id === props.active)}
         expanded={props.moreOpen}
         rail={rail}
-        // Activity counts the same asks as Threads and Bots, so they never add up.
-        badge={Math.max(badgeInMore('activity'), badgeInMore('agents') + badgeInMore('bots'))}
+        badge={Math.max(askedInMore, ...countsInMore)}
         onPress={props.onMore}
       />
     </View>
