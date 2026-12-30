@@ -83,7 +83,9 @@ export async function materializeMacDaemonBundle(
     const bundle = macBundle.macDaemonCopyBundlePath(checked)
     return { ...(await describeCopy(checked, bundle, entryFileName)), reused: true }
   }
-  const appBundle = await macBundle.resolveRunningMacAppBundle(codesignTimeoutMs)
+  const appBundle = await macBundle.resolveRunningMacAppBundle(
+    codesignTimeoutMs === undefined ? undefined : { timeoutMs: codesignTimeoutMs, signal }
+  )
   const source = macDaemonHelperIn(appBundle)
   const sourceFiles = await describeMacBundleFiles(source)
   const cdHash = await macBundle.readMacBundleCdHash(source, signal, codesignTimeoutMs)
