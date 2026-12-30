@@ -263,17 +263,21 @@ async function session(name) {
           240000
         )
         n.hit = true
-        n.secondStillRan = second.exitCode === null && second.signalCode === null
+        // The second start must give way by itself, with Orca's exit code for a held lock.
+        const ended = () => second.exitCode !== null || second.signalCode !== null
+        await until('the second start ends by itself', ended, 30000).catch(() => {})
+        n.second = { code: second.exitCode, signal: second.signalCode }
         n.secondSaid = said.slice(-600)
-        second.kill('SIGTERM')
-        await until(
-          'the second start ends',
-          () => second.exitCode !== null || second.signalCode !== null,
-          30000
-        ).catch(() => second.kill('SIGKILL'))
+        if (!ended()) {
+          second.kill('SIGKILL')
+        }
+        need(
+          n.second.code === 3 && /single-instance/.test(said),
+          `the second start did not give way: ${j(n.second)} ${n.secondSaid}`
+        )
         await same()
         await quit()
-        return { secondStillRan: n.secondStillRan, left: names(ud) }
+        return { second: n.second, left: names(ud) }
       }
       if (kind === 'changed') {
         await open()

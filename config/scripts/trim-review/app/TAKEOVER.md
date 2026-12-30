@@ -172,5 +172,5 @@ had missed its limit and was started by the app, not by launchd. The two slow qu
 seedbad: a comment line appended to the copy's daemon-entry.js; `codesign --verify --strict` rejects it, today's code does not look.
 
 Script repaired after that, before any run of the final code, pass rules unchanged: twice starts the second app only once the first holds the lock, and
-is NOT TESTED if the first loses it all the same. Every case must now also show the takeover's log line and that the old service process is gone, and
-quit reports whether the takeover came before or during the quit. today-twice is repeated beside the final code's faults.
+is NOT TESTED if the first loses it all the same. The second must end by itself with exit code 3. Every case must now also show the takeover's log line and that the old service process is gone, and
+quit reports whether the takeover came before or during the quit. today-twice is repeated as round 154, before the packages.
