@@ -179,3 +179,6 @@ app quits is reported, not counted. The time comparison in rounds 155 to 160 sta
 Script repaired after that, before any run of the final code, pass rules unchanged: twice starts the second app only once the first holds the lock, and
 is NOT TESTED if the first loses it all the same. The second must end by itself with exit code 3. Every case must now also show the takeover's log line and that the old service process is gone, and
 quit reports whether the takeover came before or during the quit. today-twice is repeated as round 154, before the packages.
+
+Read: round 154, arm64 (52708926674), today's packages, measured once. today-twice: every step passed; the second start gave way by itself (exit code 3),
+the takeover came during the first start, and only good copies were left.
