@@ -203,9 +203,13 @@ Read: rounds 121 to 146 (52714249211), judged once from the recorded values.
 
 Written before any package or run. The readings above stay as they are: Intel's 1 s limit failed, arm64 under load did not pass, its comparison with today is open.
 
-TAKE and TAKE2 are 91e501d53a0 (8681329ef61 plus: the background copy waits on both chips until the window has its terminals back, then 30 s; a launchctl query
-without an answer is asked again inside the 20 s that preparation has, and plutil may use what is left of them; a ready copy is looked at once, not twice).
-MAINUP is main 6a75e9f3024 as before, OLD v1.4.326, "today" v1.4.327.
+TAKE and TAKE2 are 18bda045fa4 (8681329ef61 with main fca435d5181 merged, plus: the background copy waits on both chips until the window has its terminals back, then 30 s; launchctl queries of one
+takeover share 10 s, inside the 20 s that preparation has, and plutil may use what is left of those; a ready copy is looked at once, not twice).
+MAINUP is main fca435d5181, OLD v1.4.326, "today" is now v1.4.328 (it was v1.4.327). So pub and pubbusy below mean v1.4.326 -> v1.4.328, and no value is compared with
+rounds 121 to 146. Both changes were written down before the first run.
+
+First round 220, arm64 busy, once: a trial that counts for nothing, whatever it shows. It is there to see whether the script works and whether the limits of 10 s for
+launchctl and 20 s in all fit a busy Mac. If they don't, they are changed before a counted round, and the new commit is named here. Rounds 201 to 232 start only after that.
 
 arm64: 12 light rounds (201 to 212) and 12 busy ones (221 to 232). Intel: 6 (201 to 206) and 4 (221 to 224). Each busy round is a job of its own, with one session of
 every kind, so nothing is cut off and each Mac gives one value of each kind. New kind on arm64: mainupbusy, reported and not judged.
@@ -224,7 +228,8 @@ either side by chance.
 
 The copy must still be ready within 4 minutes after the lines of that open were read, though it now starts later. A session where it is not fails, as before.
 
-Noted, not judged: for each look at the copy how long the app's main process stood still during it, every launchctl, plutil or codesign that took longer than 1 s, and what
+Noted, not judged: how many ms the takeover's own code took in each open (its own log line; for the other builds from the first question to launchd until they give up), so
+that an undecided comparison can be read beside it, though it stays undecided; for each look at the copy how long the app's main process stood still during it, how long every launchctl and plutil call took, and what
 the app said when it gave up ("launchctl did not answer in time" or "No free macOS launchd slot").
 
 Script changed before the run: lines are read in one call (0.3 s beside a flood where it took 12 to 15 s; tried on v1.4.327 for Linux, both readers agree); the

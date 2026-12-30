@@ -1,0 +1,13 @@
+{
+  "script": "takeover",
+  "takeRun": "self",
+  "note": "round 220, a trial that counts for nothing",
+  "jobs": [
+    {
+      "os": "macos-15",
+      "script": "takeover",
+      "rounds": "220",
+      "kinds": "controlbusy pubbusy mainupbusy fixupbusy fixselfbusy"
+    }
+  ]
+}

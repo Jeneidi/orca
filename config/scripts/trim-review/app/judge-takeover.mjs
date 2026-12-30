@@ -94,7 +94,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
       }
       for (const e of n.opens.filter((x) => x.main?.looks)) {
         console.log(
-          `    open ${e.i} main process: looks at the copy ${e.main.looks.map((x) => `${x.ms} ms, of which it stood still ${x.still}`).join('; ') || '-'}; longest standstill ${e.main.longest} ms; slow tools ${e.main.slow.join(', ') || '-'} of ${e.main.tools}`
+          `    open ${e.i} main process: looks at the copy ${e.main.looks.map((x) => `${x.ms} ms, of which it stood still ${x.still}`).join('; ') || '-'}; longest standstill ${e.main.longest} ms; ${e.main.tools} tools; own log: ${e.said?.asked?.join(', ') || '-'}; this takeover's code took ${e.said?.attempt?.join() || '-'} ms; launchd first asked to given up ${e.main.tried ?? '-'} ms; calls ${JSON.stringify(e.main.calls.slice(0, 12))}`
         )
       }
       if (n.alone) {
@@ -155,6 +155,11 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
           }
         }
       }
+      const own = s.flatMap((r) => r.notes.opens.flatMap((e) => e.said?.attempt ?? []))
+      const at = own.toSorted((x, y) => x - y)
+      console.log(
+        `  ${k}: this takeover's own code, ms per open: ${own}; median ${at[at.length >> 1]}, longest ${at.at(-1)} (not judged)`
+      )
       if (!now.length) {
         today.push([false, `${k}: nothing to compare with`])
       }

@@ -169,6 +169,10 @@ const decision = (log) => ({
   waits: [...log.matchAll(/host copy (?:not )?ready for a takeover after (\d+) ms/g)].map(
     (m) => +m[1]
   ),
+  attempt: [...log.matchAll(/beside the running one took (\d+) ms/g)].map((m) => +m[1]),
+  asked: [
+    ...log.matchAll(/^\[daemon\] ((?:launchctl|plutil)[\w ]*) took (\d+) ms(, no answer)?/gm)
+  ].map((m) => `${m[1]} ${m[2]}${m[3] ?? ''}`),
   fallback: [...log.matchAll(/terminal host fallback reason=([\w-]+)/g)].map((m) => m[1])
 })
 /** In the app's main process, from its first moment: when it stood still, its macOS tools and what it said about the service. */
@@ -219,9 +223,20 @@ const seen = (lab) => ({
           }
         ]
   }),
-  slow: lab.tools
-    .filter((t) => t[3] > 1000 || t[5])
-    .map(([c, a, , ms, code, sig]) => `${c} ${a} ${ms} ms ${sig ?? code}`),
+  // Every call, slow or not; polls while the new service starts are summed up.
+  calls: lab.tools
+    .filter((t) => t[0] !== 'codesign' || t[3] > 1000)
+    .map(([c, a, at, ms, code, sig]) => [
+      `${c} ${a}`,
+      at - (lab.tools[0]?.[2] ?? 0),
+      ms,
+      sig ?? code
+    ]),
+  // From the first question to launchd until the app gives up; also for builds that do not log it.
+  tried: ((from, to) => (from && to ? to[0] - from[2] : null))(
+    lab.tools.find((t) => t[0] === 'launchctl' && t[1] === 'print'),
+    lab.said.find((x) => x[1].includes('terminal host fallback reason='))
+  ),
   tools: lab.tools.length,
   longest: Math.max(0, ...lab.still.map((x) => x[1]))
 })
