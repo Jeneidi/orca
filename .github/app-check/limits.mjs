@@ -317,7 +317,8 @@ await run({
           out[id] = 'no settings button'
           continue
         }
-        await b.click({ force: true })
+        // Rows without a login are folded away under More providers.
+        await b.evaluate((e) => e.click())
         await sleep(700)
         out[id] = /Switch accounts automatically/.test(await text('[role=dialog]'))
           ? 'switch'
