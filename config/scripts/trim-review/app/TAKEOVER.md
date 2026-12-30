@@ -196,4 +196,5 @@ Read: rounds 121 to 146 (52714249211), judged once from the recorded values.
 - arm64 busy: NOT PASSED. The job was cut off at its limit of 5 h 40 min in round 144, pubbusy; rounds 145 and 146 never ran. 15 of 24 sessions finished. Of 8 fix
   sessions 4 took over at the second open, 2 at the third, 2 never (rule: first or second); today's code 0 of 3. "No longer than today": NOT DECIDED.
   "No line is missing" failed from round 142 on in every kind, control too: the reading came so late that the 5,000 kept lines no longer reached back to the quit.
-  No gap or repeat was found in what was kept. Nothing hung: 203 of 333 minutes went into that reading by the script.
+  One real gap was found in what was kept: 4,186 lines (29,435 to 33,620) of the paced terminal, round 142 pubbusy, open 4, v1.4.327 without a takeover. None in a
+  fix session. Nothing hung: 203 of 333 minutes went into that reading by the script.
