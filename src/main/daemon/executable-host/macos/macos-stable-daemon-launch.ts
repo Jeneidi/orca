@@ -93,7 +93,16 @@ export async function launchMacDaemonFromStableBundle(
     }
     return nodeResult
   }
-  return launchMacDaemonJob(options, deadlineMs, signal)
+  const startedAt = Date.now()
+  try {
+    return await launchMacDaemonJob(options, deadlineMs, signal)
+  } finally {
+    if (options.stagedMacHandover) {
+      console.warn(
+        `[daemon] Trying to start the new macOS terminal service beside the running one took ${Date.now() - startedAt} ms`
+      )
+    }
+  }
 }
 
 /** The JIT binary holds only the terminal daemon; the provider relay stays on Node. */

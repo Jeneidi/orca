@@ -5,6 +5,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   appBundleForMainExecutable,
   describeMacDaemonCopy,
+  isCopyComplete,
   macDaemonCopyBundlePath,
   MAC_DAEMON_COPY_PREFIX,
   MAC_TERMINAL_HOST_BUNDLE
@@ -109,6 +110,7 @@ export async function findCheckedMacDaemonCopy(root: string): Promise<string | n
             return null
           }
           const same = await Promise.all([
+            isCopyComplete(describeMacDaemonCopy(directory, 'node')),
             isUnchanged(source, record.sourceFiles),
             isUnchanged(macDaemonCopyBundlePath(directory), record.files)
           ])
