@@ -11,3 +11,4 @@ chat fix with the two retry-timing fixes: a7ab5717b42 plus log lines, 43972c4f87
 chat fix, busy keeps the 15 s limit: ab912a31f2f plus log lines, 407efc37899f53cd99aa48ae34baadd2900b87da, then rounds 131 to 139
 takeover, final code: 6514d6b3ab7a7d298054574e38839b8b82805081 twice and main 24acfca1868 on arm64, then rounds 121 to 146
 takeover, final code on merged #94873: 8681329ef61e3a0feb7a29d7064fedfb51d13905 twice and main 6a75e9f3024 on arm64, then rounds 121 to 146
+takeover, changed code on main fca435d5181: 18bda045fa4d5f4980ae986a009c36bf814700d9 twice and that main on arm64, then the uncounted trial round 220 (rule c12c56cff5f0)
