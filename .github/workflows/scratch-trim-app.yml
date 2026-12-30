@@ -43,6 +43,13 @@ jobs:
           f=config/scripts/trim-review/app/${{ inputs.file || 'jobs.json' }}
           echo "jobs=$(jq -c .jobs $f)" >> "$GITHUB_OUTPUT"; echo "pkg=$(jq -r '.pkgRun // ""' $f)" >> "$GITHUB_OUTPUT"
           echo "main=$(jq -r '.mainRun // ""' $f)" >> "$GITHUB_OUTPUT"; echo "chatlog=$(jq -r '.chatRun // ""' $f)" >> "$GITHUB_OUTPUT"; echo "chatfix=$(jq -r --arg me "$GITHUB_RUN_ID" 'if .fixRun == "self" then $me else .fixRun // "" end' $f)" >> "$GITHUB_OUTPUT"; echo "take=$(jq -r --arg me "$GITHUB_RUN_ID" 'if .takeRun == "self" then $me else .takeRun // "" end' $f)" >> "$GITHUB_OUTPUT"; echo "script=$(jq -r '.script // "run"' $f)" >> "$GITHUB_OUTPUT"
+      # No Mac is used on a plan with a missing input.
+      - env: { OUTPUTS: '${{ toJSON(steps.m.outputs) }}' }
+        run: |
+          echo "$OUTPUTS" | jq -e '
+            (.jobs | fromjson | length > 0 and all(.os and .rounds and .kinds)) and
+            ([.pkg, .main, .chatlog, .chatfix, .take] | all(. == "" or test("^[0-9]+$"))) and
+            ((.jobs | fromjson | map(.kinds) | join(" ") | test("(^| )(fix|mainup|kill|quit|twice|seedbad|update|full|changed)")) as $needs | ($needs | not) or .take != "")'
   up:
     needs: plan
     strategy:

@@ -1,0 +1,37 @@
+# SCRATCH, never merged: does a Mac without network accept the published terminal service of v1.4.326? The machine is a disposable CI Mac.
+name: Scratch trim offline check
+on:
+  push:
+    branches: [nwparker/scratch-trim-review]
+    paths: [.github/workflows/scratch-trim-offline.yml]
+permissions: { contents: read }
+jobs:
+  offline:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}', V: 1.4.326, R: stablyai/orca }
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"; mkdir app arm64 x64
+          for i in 1 2 3; do gh release download v$V -R $R -p "Orca-$V-arm64-mac.zip" -p 'orca-daemon-runtime-darwin-*.zst' --clobber && break; sleep 10; done
+          ditto -x -k Orca-$V-arm64-mac.zip app
+          for a in arm64 x64; do node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[2],require("node:zlib").zstdDecompressSync(fs.readFileSync(process.argv[1])))' orca-daemon-runtime-darwin-$a.zst $a.tar; tar -xf $a.tar -C $a; done
+          # The app's own commands (verifyMacDaemonCopy with notarized).
+          req=$(codesign --display -r- app/Orca.app 2>&1 | sed -n 's/^designated => //p'); echo "requirement: $req"
+          verify() { local t=$(date +%s); perl -e 'alarm 50; exec @ARGV' codesign --verify --deep --strict -R "=($req) and notarized" "$1/Orca Agents.app"; echo "RESULT $2: exit $? in $(( $(date +%s) - t )) s"; }
+          # Control: another bundle without its ticket, so the test can fail.
+          rm "x64/Orca Agents.app/Contents/CodeResources"
+          printf 'set skip on lo0\nblock drop all\n' > off.conf
+          # Comes back by itself, whatever happens below.
+          sudo nohup sh -c 'sleep 170; pfctl -d; pfctl -F all' > /dev/null 2>&1 &
+          sudo pfctl -E -f off.conf 2>/dev/null; sudo pfctl -F states 2>/dev/null
+          for h in https://api.apple-cloudkit.com https://github.com; do curl -sS -m 5 -o /dev/null $h 2>&1 | head -1; echo "RESULT network cut, $h: curl ${PIPESTATUS[0]}"; done
+          verify arm64 'offline, published file'
+          verify x64 'offline, ticket removed'
+          curl -sS -m 5 -o /dev/null https://api.apple-cloudkit.com; echo "RESULT still cut: curl $?"
+          sudo pfctl -d 2>/dev/null; sudo pfctl -F all 2>/dev/null; sleep 5
+          curl -sS -m 20 -o /dev/null https://api.apple-cloudkit.com; echo "RESULT network back: curl $?"
+          verify x64 'online, ticket removed'
+          verify arm64 'online, published file'
+          sw_vers
