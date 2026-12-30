@@ -22,7 +22,10 @@ import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
-import { materializeMacDaemonBundle } from './macos-daemon-bundle-materialization'
+import {
+  materializeMacDaemonBundle,
+  removeAbandonedMacStagingCopies
+} from './macos-daemon-bundle-materialization'
 import * as takeoverCopy from './macos-daemon-bundle-preparation'
 import * as bundleRetire from './macos-daemon-bundle-retirement'
 import * as jobState from './macos-daemon-job-state'
@@ -177,6 +180,7 @@ export async function launchMacDaemonJob(
   }
   if (isNodeTakeover) {
     logTakeoverCopy('ready', prepareStartedAt)
+    void removeAbandonedMacStagingCopies(root)
   }
   signal?.throwIfAborted()
   if (!options.stagedMacHandover) {
