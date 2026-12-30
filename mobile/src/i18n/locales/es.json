@@ -11069,5 +11069,9 @@
       "update": "Requiere actualización",
       "waking": "Activándose"
     }
+  },
+  "whatsNew": {
+    "title": "Novedades",
+    "page": "Página {{number}} de {{count}}"
   }
 }
