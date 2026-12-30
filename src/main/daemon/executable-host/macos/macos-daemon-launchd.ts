@@ -69,6 +69,26 @@ function reasonUnlessNeverRan(
     : reason
 }
 
+/** The launchd label the new service can take beside the running one, or null. */
+async function findFreeTakeoverSlot(
+  options: MacDaemonLaunchOptions
+): Promise<{ suffix: string | undefined } | null> {
+  const primary = options.macLaunchdLabelSuffix
+  const picked = await jobState.pickStagedMacDaemonLabelSuffix(
+    options.userDataPath,
+    PROTOCOL_VERSION,
+    primary
+  )
+  if (picked) {
+    return { suffix: picked.suffix }
+  }
+  const standby = primary ? `${primary}-ho` : 'primary-ho'
+  if (await recoverBlockingMacDaemonJob(options, standby)) {
+    return { suffix: standby }
+  }
+  return (await recoverBlockingMacDaemonJob(options, primary)) ? { suffix: primary } : null
+}
+
 /** One launch on one runtime; the fallback result carries its per-call reason. */
 export async function launchMacDaemonJob(
   options: MacDaemonLaunchOptions,
@@ -106,31 +126,18 @@ export async function launchMacDaemonJob(
   }
   let labelSuffix = options.macLaunchdLabelSuffix
   if (options.stagedMacHandover) {
-    const picked = await jobState.pickStagedMacDaemonLabelSuffix(
-      options.userDataPath,
-      PROTOCOL_VERSION,
-      options.macLaunchdLabelSuffix
-    )
-    if (picked) {
-      labelSuffix = picked.suffix
-    } else {
-      const primarySuffix = options.macLaunchdLabelSuffix
-      const standbySuffix = primarySuffix ? `${primarySuffix}-ho` : 'primary-ho'
-      if (await recoverBlockingMacDaemonJob(options, standbySuffix)) {
-        labelSuffix = standbySuffix
-      } else if (await recoverBlockingMacDaemonJob(options, primarySuffix)) {
-        labelSuffix = primarySuffix
-      } else {
-        if (isNodeTakeover) {
-          takeoverCopy.finishMacTakeoverCopyInBackground(root)
-        }
-        return fallBackToFork(
-          'bootstrap-refused',
-          new Error('No free macOS launchd slot available for staged handover'),
-          deadlineMs
-        )
+    const slot = await findFreeTakeoverSlot(options)
+    if (!slot) {
+      if (isNodeTakeover) {
+        takeoverCopy.finishMacTakeoverCopyInBackground(root)
       }
+      return fallBackToFork(
+        'bootstrap-refused',
+        new Error('No free macOS launchd slot available for staged handover'),
+        deadlineMs
+      )
     }
+    labelSuffix = slot.suffix
   }
   signal?.throwIfAborted()
   let label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
