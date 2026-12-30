@@ -1,6 +1,6 @@
 {
   "script": "edge",
-  "note": "today's packages through the faults, arm64",
+  "note": "today's packages through the faults, arm64, second start: the first ended while downloading, before any session",
   "jobs": [
     {
       "os": "macos-15",
