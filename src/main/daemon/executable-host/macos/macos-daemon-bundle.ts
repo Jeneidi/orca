@@ -126,8 +126,8 @@ export function appBundleForMainExecutable(executable: string): string {
   return bundle
 }
 
-/** No verdict on the signature: codesign ran out of time or was stopped. */
-export class MacCodesignUnfinishedError extends Error {}
+/** Says nothing about the signature. */
+export class MacCheckTimeoutError extends Error {}
 
 async function runCodesign(
   args: string[],
@@ -144,11 +144,14 @@ async function runCodesign(
     signal
   })
   signal.throwIfAborted()
-  if (result.timedOut || result.code === null) {
-    const how = result.timedOut ? `timed out (limit ${timeoutMs} ms)` : 'was stopped'
-    throw new MacCodesignUnfinishedError(
-      `codesign ${args[0]} ${how} after ${Date.now() - startedAt} ms`
+  const elapsed = `after ${Date.now() - startedAt} ms`
+  if (result.timedOut) {
+    throw new MacCheckTimeoutError(
+      `codesign ${args[0]} timed out ${elapsed} (limit ${timeoutMs} ms)`
     )
+  }
+  if (result.code === null) {
+    throw new Error(`codesign ${args[0]} was stopped ${elapsed}`)
   }
   return result
 }
