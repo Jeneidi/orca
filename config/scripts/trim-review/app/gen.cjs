@@ -33,9 +33,9 @@ if (kind === 'paced' || kind === 'heavy' || kind === 'mid' || kind === 'seam') {
   if (kind === 'seam') {
     n = Number(lines)
   }
-  // paced: 20 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
+  // paced: 10 lines a second, so 5,000 kept rows reach back more than 8 minutes; heavy: 1000, so 5,000 kept rows cover the last five seconds.
   const [per, every] = {
-    paced: [2, 100],
+    paced: [1, 100],
     mid: [5, 50],
     heavy: [50, 50],
     seam: mark === '50' ? [50, 50] : [10, 10]

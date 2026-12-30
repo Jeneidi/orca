@@ -198,3 +198,35 @@ Read: rounds 121 to 146 (52714249211), judged once from the recorded values.
   "No line is missing" failed from round 142 on in every kind, control too: the reading came so late that the 5,000 kept lines no longer reached back to the quit.
   One real gap was found in what was kept: 4,186 lines (29,435 to 33,620) of the paced terminal, round 142 pubbusy, open 4, v1.4.327 without a takeover. None in a
   fix session. Nothing hung: 203 of 333 minutes went into that reading by the script.
+
+## The changed code (rounds 201 to 232)
+
+Written before any package or run. The readings above stay as they are: Intel's 1 s limit failed, arm64 under load did not pass, its comparison with today is open.
+
+TAKE and TAKE2 are 91e501d53a0 (8681329ef61 plus: the background copy waits on both chips until the window has its terminals back, then 30 s; a launchctl query
+without an answer is asked again inside the 20 s that preparation has, and plutil may use what is left of them; a ready copy is looked at once, not twice).
+MAINUP is main 6a75e9f3024 as before, OLD v1.4.326, "today" v1.4.327.
+
+arm64: 12 light rounds (201 to 212) and 12 busy ones (221 to 232). Intel: 6 (201 to 206) and 4 (221 to 224). Each busy round is a job of its own, with one session of
+every kind, so nothing is cut off and each Mac gives one value of each kind. New kind on arm64: mainupbusy, reported and not judged.
+
+The pass rule is that of rounds 121 to 146, with nothing loosened and three things added or spelled out:
+
+- Intel's limit of 1 s for the wait at the copy counts in the printed verdict: one wait above it and Intel is NOT PASSED. The app logs that wait whole now; before, it left the
+  first of its two looks out when a copy was found.
+- "Slower than today" is decided for the first and the second open, busy rounds against pubbusy of the same rounds. SLOWER: the lower one-sided 95 % limit of the median pairwise
+  difference is above 0. NOT SLOWER: that limit is not above 0 and the median difference is at most 0. Anything between is NOT DECIDED, and not a pass on arm64.
+- All 12 busy rounds must be there. No round is added after the first result is read.
+
+What 12 rounds can show, computed from the scatter of rounds 141 to 144 (first open about 68 s, spread 27 %): a first open that is really 35 % slower is called slower in 80 of
+100 such series, one that is 20 % slower in 44, one that is 10 % slower in 17. If nothing differs, the result is NOT SLOWER in only 48 of 100, because the median then falls on
+either side by chance.
+
+The copy must still be ready within 4 minutes after the lines of that open were read, though it now starts later. A session where it is not fails, as before.
+
+Noted, not judged: for each look at the copy how long the app's main process stood still during it, every launchctl, plutil or codesign that took longer than 1 s, and what
+the app said when it gave up ("launchctl did not answer in time" or "No free macOS launchd slot").
+
+Script changed before the run: lines are read in one call (0.3 s beside a flood where it took 12 to 15 s; tried on v1.4.327 for Linux, both readers agree); the
+slow terminal prints 10 lines a second, not 20, so its 5,000 kept lines reach back 8 minutes, and it is read first; the app's main process records its own standstills and tools.
+The slower printing changes the load a little for every kind alike, so these rounds are compared only with each other.

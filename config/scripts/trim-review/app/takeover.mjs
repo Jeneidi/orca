@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
-import { dump } from './inside.mjs'
+import { dump, texts } from './inside.mjs'
 const { say, sleep, j, need, until, alive, Orca } = L,
   { OLD, NEW, MAIN, LATEST, TAKE, TAKE2, MAINUP, OUT } = process.env
 const [round, ...kinds] = process.argv.slice(2)
@@ -120,8 +120,8 @@ const contents = async (o, T) => {
   return until(
     'a readable terminal',
     async () => {
-      const d = await dump(o.page)
-      return d.lines.length && d.lines.map((l) => l[0])
+      const d = await texts(o.page, T.tabId)
+      return d?.length && d
     },
     30000,
     500
@@ -171,6 +171,60 @@ const decision = (log) => ({
   ),
   fallback: [...log.matchAll(/terminal host fallback reason=([\w-]+)/g)].map((m) => m[1])
 })
+/** In the app's main process, from its first moment: when it stood still, its macOS tools and what it said about the service. */
+const watch = () => {
+  const lab = (globalThis.__lab = { still: [], tools: [], said: [] })
+  let last = Date.now()
+  setInterval(() => {
+    const now = Date.now()
+    if (now - last > 100) {
+      lab.still.push([last, now - last])
+    }
+    last = now
+  }, 20).unref()
+  process
+    .getBuiltinModule('node:diagnostics_channel')
+    .subscribe('child_process', ({ process: p }) => {
+      const t = Date.now()
+      p.once('exit', (code, signal) => {
+        const [c, a] = p.spawnargs ?? []
+        if (/(launchctl|plutil|codesign)$/.test(c ?? '')) {
+          lab.tools.push([c.split('/').at(-1), a, t, Date.now() - t, code, signal])
+        }
+      })
+    })
+  const warn = console.warn
+  console.warn = (...a) => {
+    if (String(a[0]).startsWith('[daemon]')) {
+      lab.said.push([Date.now(), String(a[0]).slice(0, 160)])
+    }
+    warn.apply(console, a)
+  }
+}
+/** How long the main process stood still during each look at the copy, and every slow tool. */
+const seen = (lab) => ({
+  looks: lab.said.flatMap(([at, s]) => {
+    const ms = +(
+      /host copy (?:not )?ready for a takeover after (\d+) ms/.exec(s)?.[1] ?? Number.NaN
+    )
+    return Number.isNaN(ms)
+      ? []
+      : [
+          {
+            ms,
+            still: lab.still.reduce(
+              (n, [t, d]) => n + Math.max(0, Math.min(t + d, at) - Math.max(t, at - ms)),
+              0
+            )
+          }
+        ]
+  }),
+  slow: lab.tools
+    .filter((t) => t[3] > 1000 || t[5])
+    .map(([c, a, , ms, code, sig]) => `${c} ${a} ${ms} ms ${sig ?? code}`),
+  tools: lab.tools.length,
+  longest: Math.max(0, ...lab.still.map((x) => x[1]))
+})
 async function session(kind) {
   const [first, second] = {
     control: [OLD, OLD],
@@ -181,6 +235,7 @@ async function session(kind) {
     pub: [OLD, LATEST],
     pubbusy: [OLD, LATEST],
     mainup: [OLD, MAINUP],
+    mainupbusy: [OLD, MAINUP],
     controlbusy: [OLD, OLD],
     fixup: [OLD, TAKE],
     fixupbusy: [OLD, TAKE],
@@ -195,6 +250,7 @@ async function session(kind) {
     r = { id, kind, round: +round, os: `${process.platform}-${process.arch}`, steps: [], notes: n }
   const o = new Orca(L.newProfile(id)),
     T = {}
+  o.onLaunch = () => o.app.evaluate(watch)
   const step = async (name, f, fatal) => {
     const t = Date.now()
     try {
@@ -236,9 +292,10 @@ async function session(kind) {
   /** Reads the running terminals; the slow one must reach back to before the app was closed. */
   const noGap = async (at, tag, ended) => {
     const out = {}
+    // The one that must reach back to the quit goes first.
     for (const [k, name, t] of [
-      ['m', 'mid', 'M'],
-      ['p', 'paced', 'P']
+      ['p', 'paced', 'P'],
+      ['m', 'mid', 'M']
     ]) {
       const goal = count(join(o.x, `${name}.at`))
       const d = await until(
@@ -353,6 +410,7 @@ async function session(kind) {
           e.waited = Date.now() - o.openedAt
           await sleep(3000)
           e.said = decision(o.log.slice(mark))
+          e.main = await o.app.evaluate(() => globalThis.__lab).then(seen, (x) => x.message)
           await until(
             'one service',
             () => o.daemons().length === 1 && services(o.ud).length === 1,
@@ -410,6 +468,9 @@ async function session(kind) {
         .filter(Boolean)
         .map(Number)
       need(f.length === 300 && f.every((v, i) => v === i + 1), `${f.length} of 300`)
+      // This terminal stands still, so the quick reader and the one that looks at every cell must agree.
+      const slow = (await dump(o.page)).lines.map((l) => l[0])
+      need(j(slow, 1e7) === j(await texts(o.page, T.a.tabId), 1e7), 'the two readers differ')
     })
     await step('a new terminal', async () => {
       T.n = await make(o, 'n')

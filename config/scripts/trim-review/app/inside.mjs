@@ -108,9 +108,12 @@ async function follow(send, first) {
       for (const s of (await props(scopes)).result) {
         if (!s.value?.objectId || !/^(Closure|Block|Local|With)/.test(s.value.description ?? ''))
           continue
-        for (const v of (await props(s.value.objectId)).result) await admit(v.value)
+        await Promise.all((await props(s.value.objectId)).result.map((v) => admit(v.value)))
       }
-    } else for (const v of result) if (v.value?.type === 'function') await admit(v.value)
+    } else
+      await Promise.all(
+        result.filter((v) => v.value?.type === 'function').map((v) => admit(v.value))
+      )
   }
   return got
 }
@@ -307,8 +310,55 @@ const DUMP = `function () {
   while (out.length && !out.at(-1)[0] && out.length > b.baseY + b.cursorY + 1) out.pop()
   return JSON.stringify({ type: b.type, cols: t.cols, rows: t.rows, x: b.cursorX, y: b.cursorY, base: b.baseY, lines: out })
 }`
+// The visible terminal's xterm object, from what React keeps for the elements above it; one call, no walk.
+const FIND = `(k) => {
+  const el = [...document.querySelectorAll('.xterm')].find((e) => e.checkVisibility())
+  let node = el, fiber = null
+  while (node && !fiber) { const f = Object.keys(node).find((x) => x.startsWith('__reactFiber$')); fiber = f ? node[f] : null; node = node.parentElement }
+  const seen = new Set()
+  let level = []
+  for (let i = 0; fiber && i < 80; i++, fiber = fiber.return) {
+    level.push(fiber.memoizedProps)
+    for (let h = fiber.memoizedState, n = 0; h && n < 400 && typeof h === 'object' && 'next' in h; h = h.next, n++) level.push(h.memoizedState)
+  }
+  for (let depth = 0; depth < 7 && level.length && seen.size < 300000; depth++) {
+    const next = []
+    for (const o of level) {
+      if (!o || typeof o !== 'object' || seen.has(o) || o instanceof Node || ArrayBuffer.isView(o)) continue
+      seen.add(o)
+      try {
+        if (o.element === el && o.buffer?.active) { (globalThis.__lab ??= {})[k] = o; return depth }
+        if (o instanceof Map || o instanceof Set) next.push(...o.values())
+        else for (const x of Object.keys(o)) { if (x !== 'return' && x !== '_owner') next.push(o[x]) }
+      } catch {}
+    }
+    level = next
+  }
+  return -1
+}`
+const READ = `(k) => {
+  const t = globalThis.__lab?.[k]
+  if (!t?.element?.isConnected || !t.element.checkVisibility()) return null
+  const b = t.buffer.active, out = []
+  for (let y = 0; y < b.length; y++) out.push(b.getLine(y).translateToString(true).trimEnd())
+  while (out.length && !out.at(-1) && out.length > b.baseY + b.cursorY + 1) out.pop()
+  return out
+}`
+/** The visible terminal's lines in one call; the way to its pane is looked for only once per window. */
+export async function texts(page, key) {
+  const read = () => page.evaluate(`(${READ})(${JSON.stringify(key)})`)
+  const known = await read()
+  if (known) return known
+  if ((await page.evaluate(`(${FIND})(${JSON.stringify(key)})`)) >= 0) return read()
+  await inPane(
+    page,
+    `function () { (globalThis.__lab ??= {})[${JSON.stringify(key)}] = this.pane.terminal }`
+  )
+  return read()
+}
 /** Every cell of the visible terminal, scrollback included. */
-export async function dump(page) {
+export const dump = async (page) => JSON.parse(await inPane(page, DUMP))
+async function inPane(page, functionDeclaration) {
   const c = await page.context().newCDPSession(page)
   const send = (m, a) => c.send(m, a)
   try {
@@ -321,11 +371,11 @@ export async function dump(page) {
     if (!got.session) throw new Error('no session')
     const r = await send('Runtime.callFunctionOn', {
       objectId: got.session,
-      functionDeclaration: DUMP,
+      functionDeclaration,
       returnByValue: true
     })
     if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300))
-    return JSON.parse(r.result.value)
+    return r.result.value
   } finally {
     await c.detach().catch(() => {})
   }

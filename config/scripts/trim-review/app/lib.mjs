@@ -282,6 +282,7 @@ export class Orca {
     for (const s of ['stdout', 'stderr']) {
       this.app.process()[s]?.on('data', (d) => (this.log += d))
     }
+    await this.onLaunch?.()
     this.page = await this.app.firstWindow({ timeout: 400000 })
     this.page.setDefaultTimeout(MAC ? 60000 : 15000)
     this.main = await this.app.evaluate(() => process.pid)

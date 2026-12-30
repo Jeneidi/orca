@@ -16,6 +16,7 @@ const KINDS = [
   'pub',
   'pubbusy',
   'mainup',
+  'mainupbusy',
   'controlbusy',
   'fixup',
   'fixupbusy',
@@ -38,7 +39,7 @@ const later = (a, b) => {
     throw new Error('the comparison is blind')
   }
 }
-const ROWS = { arm64: { light: 12, busy: 6 }, x64: { light: 6, busy: 4 } }
+const ROWS = { arm64: { light: 12, busy: 12 }, x64: { light: 6, busy: 4 } }
 const tally = (a) => a.reduce((m, x) => ((m[x] = (m[x] ?? 0) + 1), m), {})
 for (const os of [...new Set(all.map((r) => r.os))].sort()) {
   const of = (k) => all.filter((r) => r.os === os && r.kind === k).sort((a, b) => a.round - b.round)
@@ -91,6 +92,11 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
             .join(', ')}`
         )
       }
+      for (const e of n.opens.filter((x) => x.main?.looks)) {
+        console.log(
+          `    open ${e.i} main process: looks at the copy ${e.main.looks.map((x) => `${x.ms} ms, of which it stood still ${x.still}`).join('; ') || '-'}; longest standstill ${e.main.longest} ms; slow tools ${e.main.slow.join(', ') || '-'} of ${e.main.tools}`
+        )
+      }
       if (n.alone) {
         console.log(`    preparation alone, ms ${JSON.stringify(n.alone)}`)
       }
@@ -138,10 +144,10 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
           `${k} open ${i + 1}: ${c.mid} ms later than today, between ${c.low} and ${c.high}`
         ])
         for (const [name, other] of [
-          ['main', of('mainup')],
+          ['main', of(k.endsWith('busy') ? 'mainupbusy' : 'mainup')],
           ['control', of(k.endsWith('busy') ? 'controlbusy' : 'control')]
         ]) {
-          if (other.length && !(name === 'main' && k.endsWith('busy'))) {
+          if (other.length) {
             const v = later(x, drawnAt(other, i))
             console.log(
               `  open ${i + 1} against ${name}: ${v.mid} ms later, between ${v.low} and ${v.high} (not judged)`
@@ -154,10 +160,11 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
       }
       const waits = s.flatMap((r) => r.notes.opens.flatMap((e) => e.said?.waits ?? []))
       const limit = os.endsWith('arm64') ? 28000 : 1000
-      today.push([
-        waits.length > 0 && Math.max(...waits) <= limit,
-        `${k} waits for the copy ${waits} ms, limit ${limit}`
-      ])
+      const inTime = waits.length > 0 && Math.max(...waits) <= limit
+      today.push([inTime, `${k} waits for the copy ${waits} ms, limit ${limit}`])
+      if (!inTime && !os.endsWith('arm64')) {
+        block.push(`${k} waits for the copy ${Math.max(...waits)} ms, limit ${limit}`)
+      }
       // The first open after an update against an open with nothing to take over, same load.
       const base = of(k.endsWith('busy') ? 'controlbusy' : 'control')
       const mid = (a) => a.toSorted((x, y) => x - y)[Math.floor(a.length / 2)]
