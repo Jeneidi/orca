@@ -9,3 +9,4 @@ chat: main de4e48f060c plus the final fix 4dead467816 plus log lines 3c5987f425d
 takeover with the 5 s wait on arm64: main a5a4de425b3 plus 4159ded8540740f840194ca03f09bd56b5a6e1cc, twice, one Mac at a time
 chat fix with the two retry-timing fixes: a7ab5717b42 plus log lines, 43972c4f877c0d7a2bada4995a9f0f5ae808c9ee, then rounds 131 to 139
 chat fix, busy keeps the 15 s limit: ab912a31f2f plus log lines, 407efc37899f53cd99aa48ae34baadd2900b87da, then rounds 131 to 139
+takeover, final code: 6514d6b3ab7a7d298054574e38839b8b82805081 twice and main 24acfca1868 on arm64, then rounds 121 to 146

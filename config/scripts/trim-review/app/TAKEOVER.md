@@ -117,3 +117,42 @@ update: NOT TESTED, 2 of 2. The app was replaced and the copy failed cleanly on 
 replacement, when it is already gone. full: NOT PASSED, 2 of 2. The full disk itself did no harm (nothing half-made left, service and shell kept), but the
 last check found no copy at all: launchd refused every service on the small disk, OLD's too, so none can run from there. That is a limit of the script,
 probably because macOS ignores file owners on an attached image. Both need the script repaired before the final code is tested.
+
+## The final code (rounds 121 to 146, faults 151 to 160)
+
+Written before any run. TAKE and TAKE2 are 6514d6b3ab7 under two version numbers. It has #94873 in it, gives the copy on arm64 the same time as
+today's code and finishes it in the background if that is not enough. MAINUP (arm64 only) is main 24acfca1868, packaged and signed the same way.
+OLD is published v1.4.326, "today" is published v1.4.327.
+
+Sessions as above. Light kinds: control, pub (OLD -> v1.4.327), fixup, fixself, on arm64 also mainup. Busy kinds: controlbusy, pubbusy, fixupbusy,
+fixselfbusy. arm64: 12 light rounds (121 to 132) and 6 busy ones (141 to 146). Intel: 6 (121 to 126) and 4 (141 to 144); there the second rule below
+is about whether the takeover comes at all.
+
+PASS for a chip needs, in every fixup and fixself session, light and busy:
+
+- every check of the first section, and the takeover at the first or second open;
+- arm64: the first and the second open are no longer than today (below). This replaces "at most 2 s above the control", which stays for Intel.
+
+"No longer than today" compares the time until the running terminal's lines are on screen with pub or pubbusy, for the first and the second open. The old
+rule, longest of three against longest of three, fails half the time when nothing differs, so with more rounds it is replaced, before any result, by the
+median of all pairwise differences and its two one-sided 95 % limits:
+
+- NOT MET if the lower limit is above 0: the fix is shown to be slower.
+- MET on arm64 light if the upper limit is at most 0.8 s. MET for busy kinds and Intel, where the times scatter by many seconds, if it is not shown to be
+  slower and the median difference is at most 0.
+- Anything else is NOT DECIDED, and that is not a pass on arm64.
+- The app's own log must show no wait for the copy above 28 s on arm64 (20 s, a stall of 6 s and 2 s to stop codesign) or above 1 s on Intel.
+
+mainup is reported beside it and not judged: it tells a difference made by the fix from one made by newer main or by the signature. The wait of the fix is in
+its log; today's code logs none.
+
+Faults on the final code, both chips, rounds 151 and 152: kill, quit, twice, seedbad, update, full, on Intel also changed. The rule for each is the one
+above. Repaired before the run: update takes the staging copy's sight before the app is replaced; full uses a disk image on which file owners count, and
+is only a test if v1.4.326's own service runs there under launchd with free space, otherwise NOT TESTED.
+
+- quit: rounds 155 to 160 repeat quit and today-quit on arm64. NOT MET if the fix's quit is shown to be slower by the same comparison, MET if it isn't and
+  the median difference is at most 0.5 s, otherwise not decided.
+- full: the window list is read before, during and after. A list that is lost for good, or lost with the fix and not with today's code, is a fault of the fix.
+
+Today's packages, round 153, arm64: the same faults, v1.4.326 -> v1.4.327 (update: v1.4.324 -> v1.4.326 -> v1.4.327). They are measured, not judged; a failed
+step there says that today's code fails that case.

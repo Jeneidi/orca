@@ -4,10 +4,11 @@ import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
 const { say, sleep, j, need, until, alive, Orca } = L,
-  { OLD, TAKE, TAKE2, OUT } = process.env
+  { OUT } = process.env
 const [round, ...kinds] = process.argv.slice(2)
-const READY = /copy is checked and ready for a takeover/,
-  FAILED = /Could not prepare the macOS terminal host copy[^\n]*/
+const READY = /host copy is checked and ready for a takeover/,
+  FIX_FAILED = /Could not prepare the macOS terminal host copy[^\n]*/,
+  REFUSED = /terminal host fallback reason=[^\n]*/
 const rootOf = (ud) => join(ud, 'daemon-host/macos')
 const names = (ud) => {
   try {
@@ -29,11 +30,22 @@ const spoil = (b) =>
   fs.appendFileSync(join(b, 'Contents/Resources/daemon/out/main/daemon-entry.js'), '\n// changed\n')
 const took = (log) => /Live handover completed/.test(log)
 
-async function session(kind) {
-  const id = `${round}-e-${kind}`,
+/** `today-<fault>` runs the same steps from one published version to the next. */
+async function session(name) {
+  const isToday = name.startsWith('today-'),
+    kind = name.replace('today-', '')
+  const [OLD, TAKE, TAKE2] = isToday
+    ? kind === 'update'
+      ? [process.env.PREV, process.env.OLD, process.env.LATEST]
+      : [process.env.OLD, process.env.LATEST]
+    : [process.env.OLD, process.env.TAKE, process.env.TAKE2]
+  // Today's code makes no copy in the background, so its refusal is the outcome.
+  const FAILED = isToday ? REFUSED : FIX_FAILED
+  const id = `${round}-e-${name}`,
     r = {
       id,
-      kind,
+      kind: name,
+      versions: [OLD, TAKE, TAKE2],
       round: +round,
       os: `${process.platform}-${process.arch}`,
       steps: [],
@@ -58,8 +70,25 @@ async function session(kind) {
       ]).status === 0,
       'image'
     )
-    const m = L.sh('/usr/bin/hdiutil', ['attach', image, '-nobrowse', '-mountpoint', at])
+    const m = L.sh('/usr/bin/sudo', [
+      '/usr/bin/hdiutil',
+      'attach',
+      image,
+      '-nobrowse',
+      '-owners',
+      'on',
+      '-mountpoint',
+      at
+    ])
     need(m.status === 0, `attach ${m.stderr}`)
+    need(
+      L.sh('/usr/bin/sudo', ['/usr/sbin/chown', `${process.getuid()}:${process.getgid()}`, at])
+        .status === 0,
+      'owner of the small disk'
+    )
+    n.mount = L.sh('/sbin/mount', [])
+      .stdout.split('\n')
+      .find((x) => x.includes(at))
   }
   const o = new Orca(L.newProfile(id)),
     ud = o.ud
@@ -100,6 +129,19 @@ async function session(kind) {
       60000
     )
   }
+  /** What the app would restore its windows from. */
+  const windowList = () => {
+    const f = join(ud, 'profiles/local-default/window-list.json')
+    try {
+      return {
+        windows: JSON.parse(fs.readFileSync(f, 'utf8')).windows.length,
+        at: fs.statSync(f).mtimeMs
+      }
+    } catch (e) {
+      return { error: e.code ?? e.message }
+    }
+  }
+  n.windows = []
   let shell
   const same = async () => {
     const now = await ask()
@@ -133,9 +175,17 @@ async function session(kind) {
       need(/^\d+ v-a$/.test(shell), shell)
       need(services(ud).length === 1, j(services(ud)))
       n.service = services(ud)[0].pid
+      // A service started by the app itself is not what a takeover meets on a user's Mac.
+      n.byLaunchd = published(ud).some((x) => services(ud)[0].cmd.includes(x))
+      n.firstRefusal = REFUSED.exec(o.log)?.[0].slice(0, 200)
       await quit()
+      n.windows.push(windowList())
+      need(
+        kind !== 'full' || n.byLaunchd,
+        `RIG: macOS runs no service from the small disk ${n.firstRefusal}`
+      )
       L.install(TAKE)
-      return { shell, had: names(ud) }
+      return { shell, had: names(ud), byLaunchd: n.byLaunchd, windows: n.windows }
     })
     await step(`fault: ${kind}`, async () => {
       if (kind === 'kill') {
@@ -161,9 +211,14 @@ async function session(kind) {
       }
       if (kind === 'quit') {
         await open()
-        await until('a staging copy', () => staging(ud).length || READY.test(log()), 180000, 10)
+        await until(
+          'a staging copy',
+          () => staging(ud).length || READY.test(log()) || took(log()),
+          180000,
+          10
+        )
         n.hit = staging(ud).length > 0
-        const ms = await quit()
+        const ms = (n.quitMs = await quit())
         const mine = L.procs().filter((p) => /codesign/.test(p.cmd) && p.cmd.includes(ud))
         return { hit: n.hit, quitMs: ms, left: names(ud), codesign: mine }
       }
@@ -181,7 +236,7 @@ async function session(kind) {
         await opening
         await until(
           'the copy or a takeover',
-          () => READY.test(log() + said) || took(log() + said),
+          () => READY.test(log() + said) || took(log() + said) || (isToday && REFUSED.test(log())),
           240000
         )
         n.hit = true
@@ -228,17 +283,24 @@ async function session(kind) {
         need(!verifies(b), 'the changed copy still verifies')
         n.hit = true
         await open()
-        await until('a good copy', () => READY.test(log()), 240000)
-        need(verifies(b), 'the bad copy was kept')
+        await until(
+          'its outcome',
+          () => READY.test(log()) || took(log()) || (isToday && REFUSED.test(log())),
+          240000
+        )
+        n.good = verifies(b)
+        n.ranChanged = !n.good && services(ud).some((p) => p.cmd.includes(hashOf(TAKE)))
+        need(n.good, `the changed copy was kept, a service runs from it: ${n.ranChanged}`)
         await same()
         await quit()
         return
       }
       if (kind === 'update') {
         const opening = open()
-        await until('a staging copy', () => staging(ud).length, 180000, 10)
+        // Seen before the replacement; afterwards it may be cleaned up already.
+        n.seen = await until('a staging copy', () => staging(ud).length && staging(ud), 180000, 5)
+        n.hit = true
         L.install(TAKE2)
-        n.hit = staging(ud).length > 0
         await opening.catch((e) => (n.openError = e.message))
         await until(
           'its outcome',
@@ -265,6 +327,8 @@ async function session(kind) {
         await until('the failure', () => FAILED.test(log()), 330000)
         n.hit = true
         n.said = log().slice(log().search(FAILED), log().search(FAILED) + 500)
+        n.listNotSaved = (log().match(/Failed to persist open windows/g) ?? []).length
+        n.windows.push(windowList())
         need(alive(n.service) && !took(log()), 'the old service is gone')
         need(
           !published(ud).includes(`terminal-host-${hashOf(TAKE)}`) && !staging(ud).length,
@@ -272,6 +336,7 @@ async function session(kind) {
         )
         await same()
         await quit()
+        n.windows.push(windowList())
         fs.rmSync(join(ud, 'filler'))
         return { free: n.free, said: n.said }
       }
@@ -286,7 +351,11 @@ async function session(kind) {
         need(o.version === target, `version ${o.version}`)
         await until(
           'its decision',
-          () => took(log()) || READY.test(log()) || o.daemons()[0]?.app === target,
+          () =>
+            took(log()) ||
+            READY.test(log()) ||
+            (isToday && REFUSED.test(log())) ||
+            o.daemons()[0]?.app === target,
           240000
         )
         await sleep(4000)
@@ -295,6 +364,7 @@ async function session(kind) {
         n.opens.push({ took: took(log()), daemons: d })
         need(d.length === 1 && services(ud).length === 1, j([d, services(ud)]))
         await quit()
+        n.windows.push(windowList())
         if (d[0].app === target) {
           return n.opens
         }

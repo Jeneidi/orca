@@ -1,17 +1,12 @@
 {
   "script": "edge",
-  "pkgRun": "",
-  "mainRun": "",
-  "chatRun": "",
-  "fixRun": "",
-  "takeRun": "52649496087",
-  "note": "faults 111 and 112, arm64",
+  "note": "today's packages through the faults, arm64",
   "jobs": [
     {
       "os": "macos-15",
       "script": "edge",
-      "rounds": "111 112",
-      "kinds": "kill quit twice seedbad update full"
+      "rounds": "153",
+      "kinds": "today-full today-kill today-quit today-twice today-seedbad today-update"
     }
   ]
 }

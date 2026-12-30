@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import * as L from './lib.mjs'
 import { dump } from './inside.mjs'
 const { say, sleep, j, need, until, alive, Orca } = L,
-  { OLD, NEW, MAIN, PREV, TAKE, TAKE2, OUT } = process.env
+  { OLD, NEW, MAIN, LATEST, TAKE, TAKE2, MAINUP, OUT } = process.env
 const [round, ...kinds] = process.argv.slice(2)
 const MAX_OPENS = 3
 const text = (f) => {
@@ -178,8 +178,9 @@ async function session(kind) {
     reverse: [NEW, OLD],
     main: [OLD, MAIN],
     mainrev: [MAIN, OLD],
-    pub: [PREV, OLD],
-    pubbusy: [PREV, OLD],
+    pub: [OLD, LATEST],
+    pubbusy: [OLD, LATEST],
+    mainup: [OLD, MAINUP],
     controlbusy: [OLD, OLD],
     fixup: [OLD, TAKE],
     fixupbusy: [OLD, TAKE],

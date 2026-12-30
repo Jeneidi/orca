@@ -15,12 +15,30 @@ const KINDS = [
   'mainrev',
   'pub',
   'pubbusy',
+  'mainup',
   'controlbusy',
   'fixup',
   'fixupbusy',
   'fixself',
   'fixselfbusy'
 ]
+/** How much later `a` is than `b`: the median of all pairs, and what the true value lies above and below with 95 % each. */
+const later = (a, b) => {
+  const d = a.flatMap((x) => b.map((y) => x - y)).sort((x, y) => x - y)
+  const k = Math.floor(
+    d.length / 2 - 1.645 * Math.sqrt((d.length * (a.length + b.length + 1)) / 12)
+  )
+  return k < 1
+    ? { mid: d[d.length >> 1], low: -Infinity, high: Infinity }
+    : { mid: d[d.length >> 1], low: d[k - 1], high: d[d.length - k] }
+}
+{
+  const at = (from) => Array.from({ length: 12 }, (_, i) => from + i * 100)
+  if (!(later(at(6300), at(5000)).low > 0 && later(at(5000), at(5000)).low < 0)) {
+    throw new Error('the comparison is blind')
+  }
+}
+const ROWS = { arm64: { light: 12, busy: 6 }, x64: { light: 6, busy: 4 } }
 const tally = (a) => a.reduce((m, x) => ((m[x] = (m[x] ?? 0) + 1), m), {})
 for (const os of [...new Set(all.map((r) => r.os))].sort()) {
   const of = (k) => all.filter((r) => r.os === os && r.kind === k).sort((a, b) => a.round - b.round)
@@ -85,8 +103,9 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
     }
     found.forEach((f) => console.log(`  FAIL ${f}`))
     failedAt[k] = found
-    if (s.length !== 3) {
-      block.push(`${k} has ${s.length} of 3 rounds`)
+    const wanted = ROWS[os.split('-')[1]][k.endsWith('busy') ? 'busy' : 'light']
+    if (s.length !== wanted) {
+      block.push(`${k} has ${s.length} of ${wanted} rounds`)
     }
     if (/^(upgrade|reverse|pub)/.test(k) && !hasFix) {
       block.push(...found.map((f) => `${k} ${f}`))
@@ -101,27 +120,40 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         }
       }
       const now = of(k.endsWith('busy') ? 'pubbusy' : 'pub')
-      const longest = (a, i) =>
-        Math.max(
-          ...a
-            .filter((r) => r.notes.opens[i])
-            .map((r) =>
-              typeof r.notes.opens[i].drawn === 'number' ? r.notes.opens[i].drawn : Infinity
+      const drawnAt = (a, i) =>
+        a
+          .filter((r) => r.notes.opens[i])
+          .map((r) => (typeof r.notes.opens[i].drawn === 'number' ? r.notes.opens[i].drawn : 90000))
+      const isLightArm = os.endsWith('arm64') && !k.endsWith('busy')
+      for (const i of [0, 1]) {
+        const [x, y] = [drawnAt(s, i), drawnAt(now, i)]
+        if (!x.length || !y.length) {
+          today.push([null, `${k} open ${i + 1}: nothing to compare`])
+          continue
+        }
+        const c = later(x, y)
+        const met = c.low > 0 ? false : (isLightArm ? c.high <= 800 : c.mid <= 0) ? true : null
+        today.push([
+          met,
+          `${k} open ${i + 1}: ${c.mid} ms later than today, between ${c.low} and ${c.high}`
+        ])
+        for (const [name, other] of [
+          ['main', of('mainup')],
+          ['control', of(k.endsWith('busy') ? 'controlbusy' : 'control')]
+        ]) {
+          if (other.length && !(name === 'main' && k.endsWith('busy'))) {
+            const v = later(x, drawnAt(other, i))
+            console.log(
+              `  open ${i + 1} against ${name}: ${v.mid} ms later, between ${v.low} and ${v.high} (not judged)`
             )
-        )
-      for (
-        let i = 0;
-        i < 4 && s.some((r) => r.notes.opens[i]) && now.some((r) => r.notes.opens[i]);
-        i++
-      ) {
-        const [x, y] = [longest(s, i), longest(now, i)]
-        today.push([x <= y, `${k} open ${i + 1}: longest ${x} against ${y} ms today`])
+          }
+        }
       }
       if (!now.length) {
         today.push([false, `${k}: nothing to compare with`])
       }
       const waits = s.flatMap((r) => r.notes.opens.flatMap((e) => e.said?.waits ?? []))
-      const limit = os.endsWith('arm64') ? 5100 : 1000
+      const limit = os.endsWith('arm64') ? 28000 : 1000
       today.push([
         waits.length > 0 && Math.max(...waits) <= limit,
         `${k} waits for the copy ${waits} ms, limit ${limit}`
@@ -135,7 +167,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
       console.log(
         `  first open, lines on screen ms: ${mine} against ${plain} with nothing to take over; copy ready by ${s.map((r) => r.notes.opens[0]?.copyReadyBy ?? '-')}`
       )
-      if (!(mid(mine) <= mid(plain) + 2000)) {
+      if (!os.endsWith('arm64') && !(mid(mine) <= mid(plain) + 2000)) {
         block.push(`${k} first open is slower: median ${mid(mine)} against ${mid(plain)} ms`)
       }
     } else if (found.length) {
@@ -170,11 +202,18 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
     console.log(`failures without the PRs: ${also.join('; ')}`)
   }
   for (const [met, what] of today) {
-    console.log(`  ${met ? 'met' : 'NOT MET'} ${what}`)
+    console.log(`  ${met ? 'met' : met === null ? 'NOT DECIDED' : 'NOT MET'} ${what}`)
   }
   if (hasFix) {
+    if (os.endsWith('arm64')) {
+      block.push(
+        ...today
+          .filter(([met]) => !met)
+          .map(([met, what]) => `${met === null ? 'not decided' : 'longer than today'}: ${what}`)
+      )
+    }
     console.log(
-      `NOT LONGER THAN TODAY ${os}: ${today.length && today.every(([met]) => met) ? 'MET' : 'NOT MET'}`
+      `NOT LONGER THAN TODAY ${os}: ${today.some(([met]) => met === false) ? 'NOT MET' : today.length && today.every(([met]) => met) ? 'MET' : 'NOT DECIDED'}`
     )
   }
   console.log(

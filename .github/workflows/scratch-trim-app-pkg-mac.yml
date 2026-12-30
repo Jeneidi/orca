@@ -24,10 +24,42 @@ jobs:
                 {
                   os: macos-15,
                   arch: arm64,
-                  up: ARM64,
+                  up: ARM64-a,
                   dir: mac-arm64,
-                  version: 1.4.327-adhoc.202612290112,
-                  ref: 407efc37899f53cd99aa48ae34baadd2900b87da
+                  version: 1.4.327-adhoc.202612300113,
+                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
+                },
+                {
+                  os: macos-15,
+                  arch: arm64,
+                  up: ARM64-b,
+                  dir: mac-arm64,
+                  version: 1.4.327-adhoc.202612300114,
+                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
+                },
+                {
+                  os: macos-15,
+                  arch: arm64,
+                  up: ARM64-c,
+                  dir: mac-arm64,
+                  version: 1.4.327-adhoc.202612300115,
+                  ref: 24acfca1868f23aaa754f7d72bed99fc165aac1e
+                },
+                {
+                  os: macos-15-intel,
+                  arch: x64,
+                  up: X64-a,
+                  dir: mac,
+                  version: 1.4.327-adhoc.202612300113,
+                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
+                },
+                {
+                  os: macos-15-intel,
+                  arch: x64,
+                  up: X64-b,
+                  dir: mac,
+                  version: 1.4.327-adhoc.202612300114,
+                  ref: 6514d6b3ab7a7d298054574e38839b8b82805081
                 }
               ]
           }
@@ -93,4 +125,4 @@ jobs:
   sessions:
     needs: mac
     uses: ./.github/workflows/scratch-trim-app.yml
-    with: { file: jobs-chat.json }
+    with: { file: jobs-takeover.json }
