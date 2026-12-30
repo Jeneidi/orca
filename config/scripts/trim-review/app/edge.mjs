@@ -33,7 +33,7 @@ const took = (log) => /Live handover completed/.test(log)
 /** `today-<fault>` runs the same steps from one published version to the next. */
 async function session(name) {
   const isToday = name.startsWith('today-'),
-    kind = name.replace('today-', '')
+    kind = name.replace('today-', '').replace(/^quit-cut.*/, 'quit')
   const [OLD, TAKE, TAKE2] = isToday
     ? kind === 'update'
       ? [process.env.PREV, process.env.OLD, process.env.LATEST]
@@ -221,9 +221,16 @@ async function session(name) {
         n.tookBeforeQuit = took(log())
         const ms = (n.quitMs = await quit())
         n.tookWhileQuitting = !n.tookBeforeQuit && took(log())
+        n.interrupted =
+          n.hit &&
+          n.byLaunchd &&
+          !took(log()) &&
+          !published(ud).includes(`terminal-host-${hashOf(TAKE)}`)
         const mine = L.procs().filter((p) => /codesign/.test(p.cmd) && p.cmd.includes(ud))
         return {
           hit: n.hit,
+          interrupted: n.interrupted,
+          byLaunchd: n.byLaunchd,
           tookBeforeQuit: n.tookBeforeQuit,
           tookWhileQuitting: n.tookWhileQuitting,
           quitMs: ms,
@@ -436,14 +443,29 @@ async function session(name) {
       L.sh('/usr/bin/hdiutil', ['detach', at, '-force'])
     }
   }
-  say(
-    `EDGE ${r.os} ${id}: ${/RIG: /.test(r.stopped) ? 'NOT TESTED' : r.stopped ? 'NOT PASSED' : n.hit ? 'PASS' : 'NOT TESTED, the moment was missed'}`,
-    r.stopped ?? ''
-  )
+  const isCut = name.includes('quit-cut')
+  const verdict = /RIG: /.test(r.stopped)
+    ? 'NOT TESTED'
+    : r.stopped
+      ? 'NOT PASSED'
+      : !n.hit
+        ? 'NOT TESTED, the moment was missed'
+        : isCut && !n.interrupted
+          ? 'passed, but does not count: the quit interrupted no copy, or launchd had not started the service'
+          : 'PASS'
+  say(`EDGE ${r.os} ${id}: ${verdict}`, r.stopped ?? '')
+  return { isDone: Boolean(r.stopped) || n.interrupted === true }
 }
 for (const k of kinds) {
-  await session(k).catch((e) =>
-    say(`EDGE ${process.platform}-${process.arch} ${round}-e-${k}: NOT PASSED`, e.stack)
-  )
+  // `quit-cut`: fresh profiles until a quit interrupts the copy; the first failure ends it too.
+  for (let i = 1; i <= (k.endsWith('quit-cut') ? 6 : 1); i++) {
+    const { isDone } = await session(k.endsWith('quit-cut') ? `${k}-${i}` : k).catch((e) => {
+      say(`EDGE ${process.platform}-${process.arch} ${round}-e-${k}: NOT PASSED`, e.stack)
+      return { isDone: true }
+    })
+    if (isDone) {
+      break
+    }
+  }
 }
 process.exit(0)

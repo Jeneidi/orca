@@ -146,7 +146,7 @@ median of all pairwise differences and its two one-sided 95 % limits:
 mainup is reported beside it and not judged: it tells a difference made by the fix from one made by newer main or by the signature. The wait of the fix is in
 its log; today's code logs none.
 
-Faults on the final code, both chips, rounds 151 and 152: kill, quit, twice, seedbad, update, full, on Intel also changed. The rule for each is the one
+Faults on the final code, both chips, rounds 151 and 152: kill, quit-cut, twice, seedbad, update, full, on Intel also changed. The rule for each is the one
 above. Repaired before the run: update takes the staging copy's sight before the app is replaced; full uses a disk image on which file owners count, and
 is only a test if v1.4.326's own service runs there under launchd with free space, otherwise NOT TESTED.
 
@@ -170,6 +170,11 @@ quit: the copy was still being made when the quit was asked for; the takeover en
 Round 111 with the fix went the same way (11.5 s). Only round 112 cut the copy off (2.6 s, taken over at the next open), and there v1.4.326's own service
 had missed its limit and was started by the app, not by launchd. The two slow quits log "Renderer did not acknowledge quit", the fast one doesn't.
 seedbad: a comment line appended to the copy's daemon-entry.js; `codesign --verify --strict` rejects it, today's code does not look.
+
+Made stricter before any run of the final code: quit-cut counts only if launchd had started v1.4.326's service and the quit left neither a takeover
+nor a finished copy. Each round tries up to 6 fresh profiles and ends at the first one that counts or fails; every try is reported. It passes with one
+that counts in both rounds of a chip and no failure, and is NOT TESTED with fewer. Rounds 111 and 112 don't count for it. A takeover that ends while the
+app quits is reported, not counted. The time comparison in rounds 155 to 160 stays as it is, one try each.
 
 Script repaired after that, before any run of the final code, pass rules unchanged: twice starts the second app only once the first holds the lock, and
 is NOT TESTED if the first loses it all the same. The second must end by itself with exit code 3. Every case must now also show the takeover's log line and that the old service process is gone, and
