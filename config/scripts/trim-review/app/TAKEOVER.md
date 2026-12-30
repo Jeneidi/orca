@@ -183,7 +183,7 @@ quit reports whether the takeover came before or during the quit. today-twice is
 Read: round 154, arm64 (52708926674), today's packages, measured once. today-twice: every step passed; the second start gave way by itself (exit code 3),
 the takeover came during the first start, and only good copies were left.
 
-The commits first named here, 6514d6b3ab7 and main 24acfca1868, were never built. Between that main and 6a75e9f3024 nothing changed in the takeover, the copy
+The commits first named here, 6514d6b3ab7 and main 24acfca1868, never became a finished package. Between that main and 6a75e9f3024 nothing changed in the takeover, the copy
 or the terminal protocol (75) apart from #94873 and a wait of up to 1 s after a stuck old service was killed, which no case here does. Newer main does change
 what is around them: how terminals are restored at start, and how a terminal's history is saved and read back. v1.4.327 may lack that, so a difference in the times or in earlier content may come
 from main; mainup and main-quit are there to show it. The rules stay.
