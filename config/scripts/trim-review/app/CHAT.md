@@ -106,3 +106,8 @@ NOT PROVEN.
 52669537932 was cancelled by hand while it still built its app, because the PR's head changed (ab912a31f2f: a reattach that finds the chat busy no longer
 clears the 15 s limit). No session ran and nothing was judged. Rounds 131 to 139 are run on the new head, build 407efc37899f53cd99aa48ae34baadd2900b87da (version ...0112), under the same
 rule, with the stricter addition above. Written before the run.
+
+Read: rounds 131 to 139 (52671764854), judged once from the recorded sessions: chatmix PASS. All 9 records complete, all 25 steps passed in each. 16
+attaches timed out in 3 sessions (134, 135, 136), so the retries were tested; the six chats attached at the second or third retry, 20 to 37 s after the
+first timeout. No chat was given up, no terminal line was lost or repeated. The 15 s limit took effect in 134 and 136 (15.00 to 15.01 s between checks,
+16 s without it). A first timeout after a long backoff, a busy chat and a service that stops answering did not occur; only the fake clock covers them.
