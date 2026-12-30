@@ -218,13 +218,29 @@ async function session(name) {
           10
         )
         n.hit = staging(ud).length > 0
+        n.tookBeforeQuit = took(log())
         const ms = (n.quitMs = await quit())
+        n.tookWhileQuitting = !n.tookBeforeQuit && took(log())
         const mine = L.procs().filter((p) => /codesign/.test(p.cmd) && p.cmd.includes(ud))
-        return { hit: n.hit, quitMs: ms, left: names(ud), codesign: mine }
+        return {
+          hit: n.hit,
+          tookBeforeQuit: n.tookBeforeQuit,
+          tookWhileQuitting: n.tookWhileQuitting,
+          quitMs: ms,
+          left: names(ud),
+          codesign: mine
+        }
       }
       if (kind === 'twice') {
         const opening = open()
-        await sleep(1000)
+        opening.catch(() => {})
+        // The first start holds Orca's single-instance lock, so the second is the one that must give way.
+        await until(
+          'RIG: the first start holds the lock',
+          () => fs.lstatSync(join(ud, 'SingletonLock'), { throwIfNoEntry: false }),
+          60000,
+          5
+        )
         const second = spawn(
           L.EXE,
           ['--password-store=basic', '--use-mock-keychain', '-ApplePersistenceIgnoreState', 'YES'],
@@ -233,7 +249,14 @@ async function session(name) {
         let said = ''
         second.stdout.on('data', (d) => (said += d))
         second.stderr.on('data', (d) => (said += d))
-        await opening
+        await opening.catch((e) => {
+          second.kill('SIGKILL')
+          need(
+            !/single-instance/.test(e.message),
+            'RIG: the first start lost the lock to the second'
+          )
+          throw e
+        })
         await until(
           'the copy or a takeover',
           () => READY.test(log() + said) || took(log() + said) || (isToday && REFUSED.test(log())),
@@ -346,6 +369,7 @@ async function session(name) {
         L.install(TAKE2)
       }
       n.opens = []
+      n.tookInFault = took(o.log)
       for (let i = 1; i <= 2; i++) {
         await open()
         need(o.version === target, `version ${o.version}`)
@@ -366,7 +390,13 @@ async function session(name) {
         await quit()
         n.windows.push(windowList())
         if (d[0].app === target) {
-          return n.opens
+          // Proof of a takeover, whenever it happened: its log line and another service process.
+          need(took(o.log), 'the new version runs, but no takeover was logged')
+          need(
+            d[0].pid !== n.service && !alive(n.service),
+            `the old service ${n.service} still runs`
+          )
+          return { tookInFault: n.tookInFault, opens: n.opens }
         }
       }
       throw new Error(`still the old service ${j(n.opens)}`)
@@ -403,7 +433,7 @@ async function session(name) {
     }
   }
   say(
-    `EDGE ${r.os} ${id}: ${r.stopped ? 'NOT PASSED' : n.hit ? 'PASS' : 'NOT TESTED, the moment was missed'}`,
+    `EDGE ${r.os} ${id}: ${/RIG: /.test(r.stopped) ? 'NOT TESTED' : r.stopped ? 'NOT PASSED' : n.hit ? 'PASS' : 'NOT TESTED, the moment was missed'}`,
     r.stopped ?? ''
   )
 }

@@ -162,5 +162,15 @@ was finished, because #94873 merges first; the commits under test will be named 
 
 Read: round 153, arm64 (52696563171), today's packages, measured once. full: every step passed; v1.4.326's service runs from the small disk under launchd, so the
 repair works, and the window list was saved. kill: took over, but the killed app's staging copy stayed. seedbad: the changed copy was used, a service ran from it.
-quit: 11.8 s, taken over. update: hit, old service kept, taken over at the next open, only good copies left. twice: NOT TESTED, the first start did not come up
-beside the second.
+quit: 11.8 s, taken over. update: hit, old service kept, taken over at the next open, only good copies left. twice: NOT TESTED, a fault of the script: its
+second start took the single-instance lock before the first one did, so the first gave way (exit code 3), as Orca should. In rounds 111 and 112 the
+first start won.
+quit: the copy was still being made when the quit was asked for; the takeover ended while the app was quitting, so the next open found it done
+(`took:false` there). The row did not say so, but it can't pass without the new version's service, running from its own copy, with the same shell.
+Round 111 with the fix went the same way (11.5 s). Only round 112 cut the copy off (2.6 s, taken over at the next open), and there v1.4.326's own service
+had missed its limit and was started by the app, not by launchd. The two slow quits log "Renderer did not acknowledge quit", the fast one doesn't.
+seedbad: a comment line appended to the copy's daemon-entry.js; `codesign --verify --strict` rejects it, today's code does not look.
+
+Script repaired after that, before any run of the final code, pass rules unchanged: twice starts the second app only once the first holds the lock, and
+is NOT TESTED if the first loses it all the same. Every case must now also show the takeover's log line and that the old service process is gone, and
+quit reports whether the takeover came before or during the quit. today-twice is repeated beside the final code's faults.
