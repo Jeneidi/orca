@@ -187,3 +187,13 @@ The commits first named here, 6514d6b3ab7 and main 24acfca1868, never became a f
 or the terminal protocol (75) apart from #94873 and a wait of up to 1 s after a stuck old service was killed, which no case here does. Newer main does change
 what is around them: how terminals are restored at start, and how a terminal's history is saved and read back. v1.4.327 may lack that, so a difference in the times or in earlier content may come
 from main; mainup and main-quit are there to show it. The rules stay.
+
+Read: rounds 121 to 146 (52714249211), judged once from the recorded values.
+
+- arm64 light, 12 rounds: PASS, and "no longer than today" MET. Every step passed; all 24 fix sessions took over at the first open.
+- Intel light (6) and busy (4): every step passed and all 20 fix sessions took over at the first or second open. The limit of 1 s for the copy's wait is NOT MET:
+  1268 and 1646 ms light, 1496 and 1832 ms busy, each on an open that took over. The script's line "VERDICT PASS" leaves that limit out for Intel.
+- arm64 busy: NOT PASSED. The job was cut off at its limit of 5 h 40 min in round 144, pubbusy; rounds 145 and 146 never ran. 15 of 24 sessions finished. Of 8 fix
+  sessions 4 took over at the second open, 2 at the third, 2 never (rule: first or second); today's code 0 of 3. "No longer than today": NOT DECIDED.
+  "No line is missing" failed from round 142 on in every kind, control too: the reading came so late that the 5,000 kept lines no longer reached back to the quit.
+  No gap or repeat was found in what was kept. Nothing hung: 203 of 333 minutes went into that reading by the script.
